@@ -1,0 +1,55 @@
+[
+  {
+    "label": "check (host + rpi5)",
+    "command": "make",
+    "args": ["check"],
+    "reveal": "always",
+    "hide": "on_success"
+  },
+  {
+    "label": "build rpi5 (release, static musl)",
+    "command": "make",
+    "args": ["rpi5"],
+    "reveal": "always"
+  },
+  {
+    "label": "build rpi5 (debug, static musl)",
+    "command": "make",
+    "args": ["rpi5-debug"],
+    "reveal": "always"
+  },
+  {
+    "label": "setup rpi5 target (rustup)",
+    "command": "make",
+    "args": ["setup"],
+    "reveal": "always"
+  },
+  {
+    "label": "deploy to rpi5 (rsync)",
+    "command": "make",
+    "args": ["deploy"],
+    "reveal": "always"
+  },
+  {
+    "label": "deploy & run on rpi5 (ssh)",
+    "command": "make",
+    "args": ["run"],
+    "use_new_terminal": true,
+    "allow_concurrent_runs": false,
+    "reveal": "always"
+  },
+  {
+    "label": "build rpi5 (release, glibc)",
+    "command": "make",
+    "args": ["rpi5-gnu"],
+    "reveal": "always"
+  },
+  {
+    "label": "preview markdown (gh)",
+    "command": "gh",
+    "args": ["markdown-preview", "$ZED_FILE"],
+    "use_new_terminal": true,
+    "allow_concurrent_runs": false,
+    "reveal": "always"
+  }
+]

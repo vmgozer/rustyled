@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 310" width="820" height="310" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <!-- Light card background for legibility on both light and dark themes (Zed & GitHub) -->
+  <rect x="0.5" y="0.5" width="819" height="309" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+
+  <!-- Header -->
+  <text x="28" y="32" font-size="15.5" font-weight="700" fill="#1f2328">Source Damping Resistor (R₀) &amp; RC Rise-Time Formulas (2 m Cable @ 6.4 MHz)</text>
+  <line x1="28" y1="46" x2="792" y2="46" stroke="#d8dee4" stroke-width="1"/>
+
+  <!-- Row 1: Series Termination & Characteristic Impedance -->
+  <text x="28" y="72" font-size="12" font-weight="700" fill="#0969da">1. Series Source Termination &amp; Characteristic Impedance</text>
+
+  <!-- Box: R0 = Z0 - Rout -->
+  <rect x="28" y="84" width="210" height="62" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.2"/>
+  <text x="133" y="122" font-size="22" font-family="Georgia, 'Times New Roman', serif" font-style="italic" fill="#1f2328" text-anchor="middle">
+    R<tspan font-size="14" dy="5" font-style="normal">0</tspan><tspan dy="-5" font-style="normal"> = </tspan>Z<tspan font-size="14" dy="5" font-style="normal">0</tspan><tspan dy="-5" font-style="normal"> − </tspan>R<tspan font-size="14" dy="5" font-style="normal">out</tspan>
+  </text>
+
+  <!-- Box: Z0 = sqrt(L'/C') = 1 / (vp * C') -->
+  <rect x="256" y="84" width="318" height="62" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.2"/>
+  <g font-family="Georgia, 'Times New Roman', serif" fill="#1f2328">
+    <text x="278" y="122" font-size="22" font-style="italic">Z<tspan font-size="14" dy="5" font-style="normal">0</tspan><tspan dy="-5" font-style="normal"> =</tspan></text>
+    <!-- sqrt symbol -->
+    <path d="M 332 118 L 338 118 L 344 134 L 352 94 L 392 94" fill="none" stroke="#1f2328" stroke-width="1.6"/>
+    <text x="372" y="111" font-size="17" font-style="italic" text-anchor="middle">L′</text>
+    <line x1="358" y1="116" x2="386" y2="116" stroke="#1f2328" stroke-width="1.4"/>
+    <text x="372" y="133" font-size="17" font-style="italic" text-anchor="middle">C′</text>
+    <text x="411" y="122" font-size="22">=</text>
+    <!-- 1 / (vp * C') -->
+    <text x="468" y="110" font-size="18" text-anchor="middle">1</text>
+    <line x1="436" y1="116" x2="500" y2="116" stroke="#1f2328" stroke-width="1.5"/>
+    <text x="468" y="135" font-size="18" font-style="italic" text-anchor="middle">v<tspan font-size="13" dy="4" font-style="normal">p</tspan><tspan dy="-4" font-style="normal"> · </tspan>C′</text>
+  </g>
+  <text x="515" y="112" font-size="11" fill="#57606a">Z₀ ≈ 25–27 Ω</text>
+  <text x="515" y="128" font-size="10.5" fill="#57606a">(cond-to-shield)</text>
+
+  <!-- Box: vp = c / sqrt(er) -->
+  <rect x="592" y="84" width="200" height="62" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.2"/>
+  <g font-family="Georgia, 'Times New Roman', serif" fill="#1f2328">
+    <text x="618" y="122" font-size="21" font-style="italic">v<tspan font-size="13" dy="4" font-style="normal">p</tspan><tspan dy="-4" font-style="normal"> =</tspan></text>
+    <text x="700" y="109" font-size="18" font-style="italic" text-anchor="middle">c</text>
+    <line x1="674" y1="115" x2="728" y2="115" stroke="#1f2328" stroke-width="1.5"/>
+    <path d="M 678 131 L 683 131 L 688 140 L 694 120 L 722 120" fill="none" stroke="#1f2328" stroke-width="1.4"/>
+    <text x="708" y="136" font-size="17" font-style="italic" text-anchor="middle">ε<tspan font-size="12" dy="3" font-style="normal">r</tspan></text>
+  </g>
+
+  <!-- Row 2: RC Rise-Time Check -->
+  <text x="28" y="178" font-size="12" font-weight="700" fill="#1a7f37">2. RC Rise-Time Check (Upper Bound @ 6.4 MHz — 156.25 ns SPI bit period)</text>
+
+  <!-- Box: tau = (Rout + R0) * Ctotal -->
+  <rect x="28" y="190" width="380" height="62" rx="8" fill="#dafbe1" fill-opacity="0.45" stroke="#82c99b" stroke-width="1.2"/>
+  <text x="218" y="228" font-size="21" font-family="Georgia, 'Times New Roman', serif" font-style="italic" fill="#1f2328" text-anchor="middle">
+    τ<tspan font-style="normal"> = (</tspan>R<tspan font-size="13" dy="5" font-style="normal">out</tspan><tspan dy="-5" font-style="normal"> + </tspan>R<tspan font-size="13" dy="5" font-style="normal">0</tspan><tspan dy="-5" font-style="normal">) · </tspan>C<tspan font-size="13" dy="5" font-style="normal">total</tspan>
+  </text>
+
+  <!-- Box: tr ≈ 2.2 * tau -->
+  <rect x="426" y="190" width="366" height="62" rx="8" fill="#dafbe1" fill-opacity="0.45" stroke="#82c99b" stroke-width="1.2"/>
+  <text x="609" y="228" font-size="21" font-family="Georgia, 'Times New Roman', serif" font-style="italic" fill="#1f2328" text-anchor="middle">
+    t<tspan font-size="13" dy="5" font-style="normal">r</tspan><tspan dy="-5" font-style="normal" font-size="15"> (10%–90%)</tspan><tspan dy="0" font-style="normal"> ≈ 2.2 · </tspan>τ
+  </text>
+
+  <!-- Legend / Example footer -->
+  <text x="28" y="276" font-size="11.5" fill="#1f2328">
+    <tspan font-weight="700">Example (Belden 9770, 2 m):</tspan>
+    C<tspan font-size="9" dy="2">total</tspan><tspan dy="-2"> ≈ 405 pF,  R</tspan><tspan font-size="9" dy="2">out</tspan><tspan dy="-2"> ≈ 25 Ω,  R</tspan><tspan font-size="9" dy="2">0</tspan><tspan dy="-2"> = 33 Ω  →  τ ≈ 23.5 ns,  t</tspan><tspan font-size="9" dy="2">r</tspan><tspan dy="-2"> ≈ 52 ns  (&lt; 156.25 ns bit time)</tspan>
+  </text>
+  <text x="28" y="295" font-size="10.5" fill="#57606a">c = 3×10⁸ m/s  •  εᵣ = relative permittivity of insulation  •  C′ = datasheet capacitance per meter  •  R_out = RPi 5 RP1 GPIO output impedance (~20–45 Ω)</text>
+</svg>

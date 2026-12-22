@@ -1,0 +1,187 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 430" width="1040" height="430" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <!-- Light card background for legibility on both light and dark themes -->
+  <rect x="0.5" y="0.5" width="1039" height="429" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+
+  <!-- Header -->
+  <text x="28" y="34" font-size="16" font-weight="700" fill="#1f2328">4-Channel System Architecture — Raspberry Pi 5 to 2,000 Addressable LEDs @ 50 Hz</text>
+  <text x="28" y="53" font-size="12" fill="#57606a">4× parallel hardware SPI DMA (6.4 MHz / 800 kHz LED timing)  •  500 LEDs per channel  •  ~15.31 ms wire time (~4.69 ms headroom)</text>
+
+  <!-- Arrowhead marker -->
+  <defs>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#0969da"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1a7f37"/>
+    </marker>
+  </defs>
+
+  <!-- Column Group Containers -->
+  <!-- 1. Raspberry Pi 5 Primary Side -->
+  <rect x="28" y="76" width="218" height="296" rx="8" fill="#f6f8fa" stroke="#0969da" stroke-width="1.8"/>
+  <text x="137" y="98" font-size="12.5" font-weight="700" fill="#0969da" text-anchor="middle">Raspberry Pi 5</text>
+  <text x="137" y="114" font-size="10.5" fill="#57606a" text-anchor="middle">Primary / Source (GND1)</text>
+
+  <!-- 2. 2m Shielded Cables Container -->
+  <rect x="290" y="76" width="224" height="296" rx="8" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.4" stroke-dasharray="6,3"/>
+  <text x="402" y="98" font-size="12" font-weight="700" fill="#57606a" text-anchor="middle">4× 2 m Shielded Cables</text>
+  <text x="402" y="114" font-size="10.5" fill="#57606a" text-anchor="middle">Belden 9770 / 9939 (3-core)</text>
+
+  <!-- 3. Far-End Isolators Container -->
+  <rect x="558" y="76" width="216" height="296" rx="8" fill="#fff8f6" stroke="#cf222e" stroke-width="1.6"/>
+  <text x="666" y="98" font-size="12" font-weight="700" fill="#cf222e" text-anchor="middle">Far-End Isolators (×4)</text>
+  <text x="666" y="114" font-size="10.5" fill="#57606a" text-anchor="middle">ADuM1201ARZ (SOIC-8)</text>
+
+  <!-- 4. Isolated LED Strips Container -->
+  <rect x="818" y="76" width="194" height="296" rx="8" fill="#dafbe1" fill-opacity="0.35" stroke="#1a7f37" stroke-width="1.8"/>
+  <text x="915" y="98" font-size="12" font-weight="700" fill="#116329" text-anchor="middle">LED Strips (GND2)</text>
+  <text x="915" y="114" font-size="10.5" fill="#57606a" text-anchor="middle">Local 5 V / 12 V PSU</text>
+
+  <!-- Galvanic Isolation Barrier line running down the center of the isolators -->
+  <line x1="666" y1="126" x2="666" y2="386" stroke="#cf222e" stroke-width="2" stroke-dasharray="6,4"/>
+  <rect x="602" y="380" width="128" height="22" rx="11" fill="#ffebe9" stroke="#cf222e" stroke-width="1.2"/>
+  <text x="666" y="395" font-size="10" font-weight="700" fill="#cf222e" text-anchor="middle">2.5 kVrms Barrier</text>
+
+  <!-- Row 1: CH1 / SPI0 (y center = 152) -->
+  <g>
+    <rect x="44" y="132" width="186" height="40" rx="6" fill="#ffffff" stroke="#0969da" stroke-width="1.3"/>
+    <text x="137" y="149" font-size="11.5" font-weight="700" fill="#1f2328" text-anchor="middle">SPI0  •  /dev/spidev0.0</text>
+    <text x="137" y="164" font-size="10" fill="#57606a" text-anchor="middle">GPIO 10 (Pin 19)</text>
+
+    <line x1="230" y1="152" x2="306" y2="152" stroke="#0969da" stroke-width="2" marker-end="url(#arr-blue)"/>
+    <rect x="242" y="144" width="36" height="16" rx="3" fill="#fff8c5" stroke="#9a6700" stroke-width="1.1"/>
+    <text x="260" y="155" font-size="9" font-weight="700" fill="#7d4e00" text-anchor="middle">33 Ω</text>
+
+    <rect x="308" y="132" width="188" height="40" rx="6" fill="#ffffff" stroke="#8c959f" stroke-width="1.2"/>
+    <text x="402" y="149" font-size="11" font-weight="600" fill="#1f2328" text-anchor="middle">Ch 1: 2 m Shielded</text>
+    <text x="402" y="164" font-size="9.5" fill="#57606a" text-anchor="middle">MOSI, +3.3V, GND1  •  Shield @ Pi</text>
+
+    <line x1="496" y1="152" x2="572" y2="152" stroke="#0969da" stroke-width="2" marker-end="url(#arr-blue)"/>
+
+    <rect x="574" y="132" width="184" height="40" rx="6" fill="#ffffff" stroke="#1f2328" stroke-width="1.3"/>
+    <text x="619" y="149" font-size="10.5" font-weight="700" fill="#0969da" text-anchor="middle">VIB (3)</text>
+    <text x="619" y="163" font-size="9" fill="#57606a" text-anchor="middle">10µF ‖ 0.1µF</text>
+    <text x="712" y="149" font-size="10.5" font-weight="700" fill="#1a7f37" text-anchor="middle">VOB (6)</text>
+    <text x="712" y="163" font-size="9" fill="#57606a" text-anchor="middle">0.1µF • VIA→G2</text>
+
+    <line x1="758" y1="152" x2="832" y2="152" stroke="#1a7f37" stroke-width="2" marker-end="url(#arr-green)"/>
+    <rect x="768" y="144" width="48" height="16" rx="3" fill="#fff8c5" stroke="#9a6700" stroke-width="1.1"/>
+    <text x="792" y="155" font-size="8.6" font-weight="700" fill="#7d4e00" text-anchor="middle">33–68 Ω</text>
+
+    <rect x="834" y="132" width="162" height="40" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.3"/>
+    <text x="915" y="149" font-size="11.5" font-weight="700" fill="#116329" text-anchor="middle">Strip 1  (500 LEDs)</text>
+    <text x="915" y="164" font-size="10" fill="#57606a" text-anchor="middle">LEDs 0 – 499</text>
+  </g>
+
+  <!-- Row 2: CH2 / SPI1 (y center = 206) -->
+  <g>
+    <rect x="44" y="186" width="186" height="40" rx="6" fill="#ffffff" stroke="#0969da" stroke-width="1.3"/>
+    <text x="137" y="203" font-size="11.5" font-weight="700" fill="#1f2328" text-anchor="middle">SPI1  •  /dev/spidev1.0</text>
+    <text x="137" y="218" font-size="10" fill="#57606a" text-anchor="middle">GPIO 20 (Pin 38)</text>
+
+    <line x1="230" y1="206" x2="306" y2="206" stroke="#0969da" stroke-width="2" marker-end="url(#arr-blue)"/>
+    <rect x="242" y="198" width="36" height="16" rx="3" fill="#fff8c5" stroke="#9a6700" stroke-width="1.1"/>
+    <text x="260" y="209" font-size="9" font-weight="700" fill="#7d4e00" text-anchor="middle">33 Ω</text>
+
+    <rect x="308" y="186" width="188" height="40" rx="6" fill="#ffffff" stroke="#8c959f" stroke-width="1.2"/>
+    <text x="402" y="203" font-size="11" font-weight="600" fill="#1f2328" text-anchor="middle">Ch 2: 2 m Shielded</text>
+    <text x="402" y="218" font-size="9.5" fill="#57606a" text-anchor="middle">MOSI, +3.3V, GND1  •  Shield @ Pi</text>
+
+    <line x1="496" y1="206" x2="572" y2="206" stroke="#0969da" stroke-width="2" marker-end="url(#arr-blue)"/>
+
+    <rect x="574" y="186" width="184" height="40" rx="6" fill="#ffffff" stroke="#1f2328" stroke-width="1.3"/>
+    <text x="619" y="203" font-size="10.5" font-weight="700" fill="#0969da" text-anchor="middle">VIB (3)</text>
+    <text x="619" y="217" font-size="9" fill="#57606a" text-anchor="middle">10µF ‖ 0.1µF</text>
+    <text x="712" y="203" font-size="10.5" font-weight="700" fill="#1a7f37" text-anchor="middle">VOB (6)</text>
+    <text x="712" y="217" font-size="9" fill="#57606a" text-anchor="middle">0.1µF • VIA→G2</text>
+
+    <line x1="758" y1="206" x2="832" y2="206" stroke="#1a7f37" stroke-width="2" marker-end="url(#arr-green)"/>
+    <rect x="768" y="198" width="48" height="16" rx="3" fill="#fff8c5" stroke="#9a6700" stroke-width="1.1"/>
+    <text x="792" y="209" font-size="8.6" font-weight="700" fill="#7d4e00" text-anchor="middle">33–68 Ω</text>
+
+    <rect x="834" y="186" width="162" height="40" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.3"/>
+    <text x="915" y="203" font-size="11.5" font-weight="700" fill="#116329" text-anchor="middle">Strip 2  (500 LEDs)</text>
+    <text x="915" y="218" font-size="10" fill="#57606a" text-anchor="middle">LEDs 500 – 999</text>
+  </g>
+
+  <!-- Row 3: CH3 / SPI3 (y center = 260) -->
+  <g>
+    <rect x="44" y="240" width="186" height="40" rx="6" fill="#ffffff" stroke="#0969da" stroke-width="1.3"/>
+    <text x="137" y="257" font-size="11.5" font-weight="700" fill="#1f2328" text-anchor="middle">SPI3  •  /dev/spidev3.0</text>
+    <text x="137" y="272" font-size="10" fill="#57606a" text-anchor="middle">GPIO 6 (Pin 31)</text>
+
+    <line x1="230" y1="260" x2="306" y2="260" stroke="#0969da" stroke-width="2" marker-end="url(#arr-blue)"/>
+    <rect x="242" y="252" width="36" height="16" rx="3" fill="#fff8c5" stroke="#9a6700" stroke-width="1.1"/>
+    <text x="260" y="263" font-size="9" font-weight="700" fill="#7d4e00" text-anchor="middle">33 Ω</text>
+
+    <rect x="308" y="240" width="188" height="40" rx="6" fill="#ffffff" stroke="#8c959f" stroke-width="1.2"/>
+    <text x="402" y="257" font-size="11" font-weight="600" fill="#1f2328" text-anchor="middle">Ch 3: 2 m Shielded</text>
+    <text x="402" y="272" font-size="9.5" fill="#57606a" text-anchor="middle">MOSI, +3.3V, GND1  •  Shield @ Pi</text>
+
+    <line x1="496" y1="260" x2="572" y2="260" stroke="#0969da" stroke-width="2" marker-end="url(#arr-blue)"/>
+
+    <rect x="574" y="240" width="184" height="40" rx="6" fill="#ffffff" stroke="#1f2328" stroke-width="1.3"/>
+    <text x="619" y="257" font-size="10.5" font-weight="700" fill="#0969da" text-anchor="middle">VIB (3)</text>
+    <text x="619" y="271" font-size="9" fill="#57606a" text-anchor="middle">10µF ‖ 0.1µF</text>
+    <text x="712" y="257" font-size="10.5" font-weight="700" fill="#1a7f37" text-anchor="middle">VOB (6)</text>
+    <text x="712" y="271" font-size="9" fill="#57606a" text-anchor="middle">0.1µF • VIA→G2</text>
+
+    <line x1="758" y1="260" x2="832" y2="260" stroke="#1a7f37" stroke-width="2" marker-end="url(#arr-green)"/>
+    <rect x="768" y="252" width="48" height="16" rx="3" fill="#fff8c5" stroke="#9a6700" stroke-width="1.1"/>
+    <text x="792" y="263" font-size="8.6" font-weight="700" fill="#7d4e00" text-anchor="middle">33–68 Ω</text>
+
+    <rect x="834" y="240" width="162" height="40" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.3"/>
+    <text x="915" y="257" font-size="11.5" font-weight="700" fill="#116329" text-anchor="middle">Strip 3  (500 LEDs)</text>
+    <text x="915" y="272" font-size="10" fill="#57606a" text-anchor="middle">LEDs 1000 – 1499</text>
+  </g>
+
+  <!-- Row 4: CH4 / SPI5 (y center = 314) -->
+  <g>
+    <rect x="44" y="294" width="186" height="40" rx="6" fill="#ffffff" stroke="#0969da" stroke-width="1.3"/>
+    <text x="137" y="311" font-size="11.5" font-weight="700" fill="#1f2328" text-anchor="middle">SPI5  •  /dev/spidev5.0</text>
+    <text x="137" y="326" font-size="10" fill="#57606a" text-anchor="middle">GPIO 14 (Pin 8)</text>
+
+    <line x1="230" y1="314" x2="306" y2="314" stroke="#0969da" stroke-width="2" marker-end="url(#arr-blue)"/>
+    <rect x="242" y="306" width="36" height="16" rx="3" fill="#fff8c5" stroke="#9a6700" stroke-width="1.1"/>
+    <text x="260" y="317" font-size="9" font-weight="700" fill="#7d4e00" text-anchor="middle">33 Ω</text>
+
+    <rect x="308" y="294" width="188" height="40" rx="6" fill="#ffffff" stroke="#8c959f" stroke-width="1.2"/>
+    <text x="402" y="311" font-size="11" font-weight="600" fill="#1f2328" text-anchor="middle">Ch 4: 2 m Shielded</text>
+    <text x="402" y="326" font-size="9.5" fill="#57606a" text-anchor="middle">MOSI, +3.3V, GND1  •  Shield @ Pi</text>
+
+    <line x1="496" y1="314" x2="572" y2="314" stroke="#0969da" stroke-width="2" marker-end="url(#arr-blue)"/>
+
+    <rect x="574" y="294" width="184" height="40" rx="6" fill="#ffffff" stroke="#1f2328" stroke-width="1.3"/>
+    <text x="619" y="311" font-size="10.5" font-weight="700" fill="#0969da" text-anchor="middle">VIB (3)</text>
+    <text x="619" y="325" font-size="9" fill="#57606a" text-anchor="middle">10µF ‖ 0.1µF</text>
+    <text x="712" y="311" font-size="10.5" font-weight="700" fill="#1a7f37" text-anchor="middle">VOB (6)</text>
+    <text x="712" y="325" font-size="9" fill="#57606a" text-anchor="middle">0.1µF • VIA→G2</text>
+
+    <line x1="758" y1="314" x2="832" y2="314" stroke="#1a7f37" stroke-width="2" marker-end="url(#arr-green)"/>
+    <rect x="768" y="306" width="48" height="16" rx="3" fill="#fff8c5" stroke="#9a6700" stroke-width="1.1"/>
+    <text x="792" y="317" font-size="8.6" font-weight="700" fill="#7d4e00" text-anchor="middle">33–68 Ω</text>
+
+    <rect x="834" y="294" width="162" height="40" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.3"/>
+    <text x="915" y="311" font-size="11.5" font-weight="700" fill="#116329" text-anchor="middle">Strip 4  (500 LEDs)</text>
+    <text x="915" y="326" font-size="10" fill="#57606a" text-anchor="middle">LEDs 1500 – 1999</text>
+  </g>
+
+  <!-- Shared Primary Power/Ground Summary Bar -->
+  <rect x="44" y="344" width="186" height="20" rx="4" fill="#ffebe9" stroke="#cf222e" stroke-width="1"/>
+  <text x="137" y="357.5" font-size="9.5" font-weight="600" fill="#cf222e" text-anchor="middle">+3.3V (Pin 1/17)  •  GND1 (6/20/30/39)</text>
+
+  <line x1="230" y1="354" x2="306" y2="354" stroke="#cf222e" stroke-width="1.6" stroke-dasharray="4,3"/>
+  <rect x="308" y="344" width="188" height="20" rx="4" fill="#eef2f6" stroke="#8c959f" stroke-width="1"/>
+  <text x="402" y="357.5" font-size="9.5" fill="#57606a" text-anchor="middle">Shield cut &amp; heat-shrunk @ far end</text>
+  <line x1="496" y1="354" x2="572" y2="354" stroke="#cf222e" stroke-width="1.6" stroke-dasharray="4,3"/>
+
+  <rect x="574" y="344" width="184" height="20" rx="4" fill="#ffebe9" stroke="#cf222e" stroke-width="1"/>
+  <text x="619" y="357.5" font-size="9" font-weight="600" fill="#cf222e" text-anchor="middle">VDD1 / GND1</text>
+  <text x="712" y="357.5" font-size="9" font-weight="600" fill="#116329" text-anchor="middle">VDD2 / GND2</text>
+
+  <rect x="834" y="344" width="162" height="20" rx="4" fill="#dafbe1" stroke="#1a7f37" stroke-width="1"/>
+  <text x="915" y="357.5" font-size="9.5" font-weight="600" fill="#116329" text-anchor="middle">Dedicated LED PSU(s)</text>
+
+  <!-- Footer Note -->
+  <text x="28" y="414" font-size="10.5" fill="#57606a">All 4 primary rails share GND1 (Pi USB-C PSU). Each LED strip uses an isolated secondary domain (GND2). Never bridge GND1 and GND2.</text>
+</svg>

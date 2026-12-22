@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 355" width="1640" height="710" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <!-- Light card background for legibility on both light and dark GitHub themes -->
+  <rect x="0.5" y="0.5" width="819" height="354" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+
+  <!-- Header -->
+  <text x="28" y="34" font-size="16" font-weight="700" fill="#1f2328">8-Bit SPI Waveform Encoding @ 6.4 MHz (800 kHz LED Bit Rate)</text>
+  <text x="28" y="54" font-size="12" fill="#57606a">1 SPI bit = 156.25 ns  •  1 SPI byte = 8 bits = 1.25 µs  •  Tuned for ADuM1201ARZ (worst-case 40 ns pulse-width distortion)</text>
+
+  <!-- Vertical bit grid (x = 220 to 620, 8 bits x 50px = 400px) -->
+  <g stroke="#e5e9ef" stroke-width="1" stroke-dasharray="3,3">
+    <line x1="220" y1="74" x2="220" y2="262"/>
+    <line x1="270" y1="74" x2="270" y2="262"/>
+    <line x1="320" y1="74" x2="320" y2="262"/>
+    <line x1="370" y1="74" x2="370" y2="262"/>
+    <line x1="420" y1="74" x2="420" y2="262"/>
+    <line x1="470" y1="74" x2="470" y2="262"/>
+    <line x1="520" y1="74" x2="520" y2="262"/>
+    <line x1="570" y1="74" x2="570" y2="262"/>
+    <line x1="620" y1="74" x2="620" y2="262"/>
+  </g>
+
+  <!-- Bit index headers -->
+  <g font-size="10" fill="#6e7781" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+    <text x="245" y="72">b7</text>
+    <text x="295" y="72">b6</text>
+    <text x="345" y="72">b5</text>
+    <text x="395" y="72">b4</text>
+    <text x="445" y="72">b3</text>
+    <text x="495" y="72">b2</text>
+    <text x="545" y="72">b1</text>
+    <text x="595" y="72">b0</text>
+  </g>
+
+  <!-- ~500 ns decision threshold line -->
+  <line x1="380" y1="74" x2="380" y2="262" stroke="#cf222e" stroke-width="1.2" stroke-dasharray="4,3"/>
+  <text x="380" y="274" font-size="10" font-weight="600" fill="#cf222e" text-anchor="middle">~500 ns 0/1 threshold</text>
+
+  <!-- Row 1: LED '0' Bit (0xC0 = 11000000) -->
+  <text x="28" y="106" font-size="13" font-weight="700" fill="#0969da">LED '0' Bit (Default)</text>
+  <text x="28" y="124" font-size="11" fill="#57606a" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">0xC0 = 0b11000000</text>
+  <path d="M 220 124 L 220 90 L 320 90 L 320 124 L 620 124" fill="none" stroke="#0969da" stroke-width="3" stroke-linejoin="miter"/>
+  <rect x="220" y="90" width="100" height="34" fill="#0969da" fill-opacity="0.10"/>
+  <text x="270" y="111" font-size="10" font-weight="600" fill="#0550ae" text-anchor="middle">312.5 ns</text>
+  <text x="470" y="116" font-size="10" fill="#57606a" text-anchor="middle">937.5 ns LOW</text>
+  <text x="640" y="106" font-size="11" font-weight="600" fill="#1f2328">312.5 ns HIGH / 937.5 ns LOW</text>
+  <text x="640" y="122" font-size="10.5" fill="#57606a">Total = 1.25 µs</text>
+
+  <!-- Row 2: LED '0' Bit (Tuning 0xE0 = 11100000) -->
+  <text x="28" y="170" font-size="13" font-weight="700" fill="#9a6700">LED '0' Bit (Tuning)</text>
+  <text x="28" y="188" font-size="11" fill="#57606a" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">0xE0 = 0b11100000</text>
+  <path d="M 220 188 L 220 154 L 370 154 L 370 188 L 620 188" fill="none" stroke="#bf8700" stroke-width="2.5" stroke-dasharray="6,3" stroke-linejoin="miter"/>
+  <rect x="220" y="154" width="150" height="34" fill="#bf8700" fill-opacity="0.10"/>
+  <text x="295" y="175" font-size="10" font-weight="600" fill="#7d4e00" text-anchor="middle">468.75 ns</text>
+  <text x="495" y="180" font-size="10" fill="#57606a" text-anchor="middle">781.25 ns LOW</text>
+  <text x="640" y="170" font-size="11" font-weight="600" fill="#1f2328">468.75 ns HIGH / 781.25 ns LOW</text>
+  <text x="640" y="186" font-size="10.5" fill="#57606a">Use if ARZ shrinks '0' pulses</text>
+
+  <!-- Row 3: LED '1' Bit (0xFC = 11111100) -->
+  <text x="28" y="234" font-size="13" font-weight="700" fill="#1a7f37">LED '1' Bit</text>
+  <text x="28" y="252" font-size="11" fill="#57606a" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">0xFC = 0b11111100</text>
+  <path d="M 220 252 L 220 218 L 520 218 L 520 252 L 620 252" fill="none" stroke="#1a7f37" stroke-width="3" stroke-linejoin="miter"/>
+  <rect x="220" y="218" width="300" height="34" fill="#1a7f37" fill-opacity="0.10"/>
+  <text x="370" y="239" font-size="10" font-weight="600" fill="#116329" text-anchor="middle">937.5 ns HIGH</text>
+  <text x="570" y="244" font-size="10" fill="#57606a" text-anchor="middle">312.5 ns</text>
+  <text x="640" y="234" font-size="11" font-weight="600" fill="#1f2328">937.5 ns HIGH / 312.5 ns LOW</text>
+  <text x="640" y="250" font-size="10.5" fill="#57606a">Total = 1.25 µs</text>
+
+  <!-- Divider -->
+  <line x1="28" y1="292" x2="792" y2="292" stroke="#d0d7de" stroke-width="1"/>
+
+  <!-- Row 4: RESET Latch (250 x 0x00) -->
+  <text x="28" y="318" font-size="13" font-weight="700" fill="#57606a">RESET Latch</text>
+  <text x="28" y="335" font-size="11" fill="#57606a" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">250 × 0x00</text>
+  <line x1="220" y1="328" x2="620" y2="328" stroke="#57606a" stroke-width="3"/>
+  <line x1="220" y1="320" x2="220" y2="334" stroke="#57606a" stroke-width="1.5"/>
+  <line x1="620" y1="320" x2="620" y2="334" stroke="#57606a" stroke-width="1.5"/>
+  <text x="420" y="318" font-size="10.5" fill="#57606a" text-anchor="middle">312.5 µs LOW (not to scale)</text>
+  <text x="640" y="318" font-size="11" font-weight="600" fill="#1f2328">&gt; 280 µs WS2812B-V5 / WS2811</text>
+  <text x="640" y="334" font-size="10.5" fill="#57606a">Latches pixel data onto strip</text>
+</svg>

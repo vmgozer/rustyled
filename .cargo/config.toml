@@ -1,0 +1,12 @@
+# Cross-compilation linker configuration for Raspberry Pi 5 (64-bit ARM Cortex-A76).
+#
+# Static musl target: uses Rust's bundled `rust-lld` — no external C cross-compiler
+# or sysroot is required for pure-Rust / `libc` / `nix` crates like `spidev`.
+[target.aarch64-unknown-linux-musl]
+linker = "rust-lld"
+rustflags = ["-C", "target-cpu=cortex-a76"]
+
+# Optional dynamic glibc target (install `gcc-aarch64-linux-gnu` if you ever need it).
+[target.aarch64-unknown-linux-gnu]
+linker = "aarch64-linux-gnu-gcc"
+rustflags = ["-C", "target-cpu=cortex-a76"]
