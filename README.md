@@ -4,9 +4,12 @@ A 4-channel hardware SPI LED driver in Rust for **Raspberry Pi 5**, built to dri
 
 ## Features
 
+- **Modular architecture:** Decoupled `FrameBuffer` + `MatrixMapper` (supports fractional strip folding, serpentine/progressive, horizontal/vertical, all 4 origins), `FrameFiller` patterns, `PatternSequencer` (repeat, fractional-second delay, transition fill, list loops), and pluggable `FrameRenderer` backends (`sim` default, `rpi5-ws28xx` for hardware).
+- **External runtime config:** TOML config file (`rustyled.toml`, auto-loaded if present or via `--config <PATH>`) with **defaults → config file → CLI flags** precedence — tweak matrix layout, wiring, dot appearance, `ADuM1201` waveform bytes, RGB/GRB order, and multi-step sequences with zero recompilation. See [`rustyled.example.toml`](rustyled.example.toml).
+- **Desktop LED matrix simulator:** Pure-Rust `winit` + `softbuffer` window (runtime `dlopen`, no `-dev` packages needed) with configurable dot shape (`square` / `rounded`), independent H/V gaps, live brightness (`+/-`), pattern cycling (`N`/`P`), and interactive pixel diagnostics (`interactive` pattern).
 - **4× parallel hardware SPI DMA:** Uses `SPI0`, `SPI1`, `SPI3`, and `SPI5` concurrently via `std::thread::scope` (~15.3 ms wire time per frame, ~4.7 ms headroom at 50 Hz).
 - **Compile-time waveform LUT:** `const fn` 256×8 expansion table at `6.4 MHz` (`1.25 µs`/byte = `800 kHz` LED timing), tuned for `ADuM1201ARZ` pulse-width distortion.
-- **Zero C cross-compile toolchain:** Cross-compiles to a **~560 KB statically linked ARM64 binary** (`aarch64-unknown-linux-musl`, `cortex-a76`) using Rust's bundled `rust-lld`.
+- **Zero C cross-compile toolchain:** Cross-compiles to a **~560 KB statically linked ARM64 binary** (`aarch64-unknown-linux-musl`, `cortex-a76`) using Rust's bundled `rust-lld` with zero GUI dependencies.
 - **Hardware & isolation reference docs:** Full schematics, RPi 5 header mapping, BOM, power budget, cable termination, and OS setup included in [`docs/`](docs/README.md).
 
 ## Documentation
@@ -26,25 +29,37 @@ A 4-channel hardware SPI LED driver in Rust for **Raspberry Pi 5**, built to dri
 
 Enable `SPI0`, `SPI1`, `SPI3`, and `SPI5` and raise `spidev.bufsiz=65536` — see [docs/raspberry-pi-setup.md](docs/raspberry-pi-setup.md).
 
-### 2. Cross-Compile (from Linux x86_64)
+### 2. Run the Desktop Simulator (Default Feature)
+
+```bash
+cargo run            # or: make sim
+# Example: fractional folding of a 144-LED strip into 48x3 serpentine
+cargo run -- --width 48 --height 3 --channels 1 --leds-per-channel 144 --wiring serpentine --pattern chaser
+# Example: square LED dots with custom gaps
+cargo run -- --dot-shape square --gap-h 1 --gap-v 4
+```
+
+Simulator keyboard controls: `Up`/`Down` or `+`/`-` adjust brightness, `N`/`P` (or `Left`/`Right` in non-interactive patterns) cycle patterns, `Esc` quits. In `--pattern interactive`, arrow keys move the `(x, y)` cursor, `m` toggles **RGB / HSV** mode, `r`/`g`/`b` adjust channels (`+16`, `Shift`=`-16`) in RGB mode or cycle Hue families (R/O/Y, G/C, B/M) in HSV mode, `Shift+Left`/`Right` adjust `V` (Value), `Shift+Up`/`Down` adjust `S` (Saturation), and the terminal accepts `x 0..47`, `y 0..2`, `rgb 255 0 0`, `hsv 85 255 48`, `all`, `clear`, `status`, and `quit`.
+
+### 3. Cross-Compile (from Linux x86_64)
 
 ```bash
 make setup    # one-time: adds aarch64-unknown-linux-musl target
-make rpi5     # builds static ARM64 release binary (cortex-a76)
+make rpi5     # builds static ARM64 release binary (rpi5-ws28xx, cortex-a76)
 ```
 
 Output binary: `target/aarch64-unknown-linux-musl/release/rpi5-quad-spi-leds`
 
-> **Note:** Development hosts do not have `/dev/spidev*`, so run `make check` / `make rpi5` locally and execute the binary on the RPi 5. The default demo caps brightness at `48/255` (~19%) for safe bench testing.
+> **Note:** Development hosts do not have `/dev/spidev*`, so run `make test` / `make check` / `make rpi5` locally and execute the `rpi5-ws28xx` binary on the RPi 5. Default brightness is `48/255` (~19%) on `rpi5-ws28xx` and `220/255` (~86%) on `sim`.
 
-For a native build directly on the Raspberry Pi 5:
+For a native build directly on the Raspberry Pi 5 (`make` auto-detects `/proc/device-tree/model`):
 
 ```bash
-cargo build --release
+make build    # or: cargo build --release --no-default-features --features rpi5-ws28xx
 ./target/release/rpi5-quad-spi-leds
 ```
 
-### 3. Deploy & Run
+### 4. Deploy & Run
 
 Override defaults via CLI arguments or an untracked `Makefile.local`:
 
@@ -72,8 +87,18 @@ make run      # deploys and runs interactively over ssh -t
 ├── Makefile                    # Cross-compile, deploy, and run targets
 ├── .cargo/config.toml          # Linker & cortex-a76 flags for ARM64 targets
 ├── .zed/tasks.json             # Zed task runner shortcuts (incl. gh markdown-preview)
+├── rustyled.example.toml       # Commented external TOML config template (copy to rustyled.toml)
 ├── src/
-│   └── main.rs                 # 4-channel SPI driver & 50 Hz render loop
+│   ├── lib.rs                  # Library crate root exposing public core modules
+│   ├── main.rs                 # CLI parser, config merge, backend selection & 50 Hz loop
+│   ├── config.rs               # Isolated TOML config loader & ColorOrder
+│   ├── framebuffer.rs          # Rgb, MatrixConfig, FrameBuffer & MatrixMapper
+│   ├── sequencer.rs            # Repeat, fractional-second delay, transition fill & loops
+│   ├── filler/                 # Pattern generators (rainbow, matrix-test, chaser, gradient, solid, interactive)
+│   └── renderer/
+│       ├── mod.rs              # FrameRenderer trait & RenderEvent
+│       ├── rpi5_ws28xx.rs      # Hardware backend (spidev DMA, feature: rpi5-ws28xx)
+│       └── sim.rs              # Desktop simulator (winit + softbuffer, feature: sim)
 └── docs/
     ├── README.md               # Documentation index
     ├── architecture.md         # System architecture, timing & SPI waveform encoding
@@ -93,13 +118,16 @@ make run      # deploys and runs interactively over ssh -t
 | `make help` | List available targets |
 | `make setup` | Install `aarch64-unknown-linux-musl` Rust target |
 | `make setup-gnu` | Install `aarch64-unknown-linux-gnu` target (optional) |
-| `make check` | Run `cargo check` for both host and RPi 5 (`musl`) |
-| `make build` | Build native host binary (debug) |
-| `make rpi5` | Cross-compile static release binary for RPi 5 (`cortex-a76`) |
+| `make info` | Show detected `HOST_ARCH`, `RPI_MODEL`, and active `MODE` |
+| `make test` | Run unit tests (no hardware or display needed) |
+| `make check` | Run `cargo check` for `sim`, `rpi5-ws28xx`, `--all-features`, and RPi 5 (`musl`) |
+| `make build` | Build for detected `MODE` (`sim` on workstation, native `rpi5-ws28xx` on Pi 5) |
+| `make sim` / `make sim-release` | Run desktop LED matrix simulator (`ARGS="..."` passes CLI flags) |
+| `make rpi5` | Cross-compile static release binary for RPi 5 (`rpi5-ws28xx`, `cortex-a76`) |
 | `make rpi5-debug` | Cross-compile static debug binary for RPi 5 |
 | `make rpi5-gnu` | Cross-compile dynamic glibc release binary (needs `gcc-aarch64-linux-gnu`) |
 | `make deploy` | Build `rpi5` and `rsync` to `$(RPI_HOST):$(RPI_DIR)/` |
-| `make run` | Deploy and execute interactively via `ssh -t` |
+| `make run` | Run locally on Pi 5, or deploy & execute via `ssh -t` from workstation |
 | `make clean` | Remove build artifacts |
 
 ## License

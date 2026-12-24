@@ -17,17 +17,21 @@ Assume documentation is viewed on **GitHub** and previewed locally via **`gh mar
 
 ## Build, Cross-Compile & Verification
 
-- **Check (host + RPi 5):** `make check` runs `cargo check` for both `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-musl`.
-- **Release build (RPi 5):** `make rpi5` cross-compiles a static ARM64 binary tuned for `cortex-a76` using Rust's bundled `rust-lld` (no external C cross-compiler needed).
-- **No local hardware:** The development host has no `/dev/spidev*` devices — do not attempt to run the LED binary locally; only build/check it.
+- **Check (all targets/features):** `make check` runs `cargo check` for `sim`, `rpi5-ws28xx` (host), `--all-features`, and `aarch64-unknown-linux-musl` (`--no-default-features --features rpi5-ws28xx`).
+- **Unit tests:** `make test` runs `cargo test --no-default-features` (no hardware or display needed).
+- **Desktop simulator (default feature):** `cargo run` or `make sim` runs the `winit` + `softbuffer` LED matrix simulator.
+- **Release build (RPi 5):** `make rpi5` cross-compiles a static ARM64 binary tuned for `cortex-a76` using Rust's bundled `rust-lld` with `--no-default-features --features rpi5-ws28xx` (no GUI deps, no external C cross-compiler).
+- **No local hardware:** The development host has no `/dev/spidev*` devices — do not attempt to run the `rpi5-ws28xx` binary locally; only build/check it.
+- **Safe bench brightness:** Keep the default `rpi5-ws28xx` brightness conservative (`DEFAULT_BRIGHTNESS = 48` / 255, ~19% in `src/renderer/rpi5_ws28xx.rs`). Simulator default is `220/255` in `src/renderer/sim.rs`.
 
 ## Hardware & Timing Invariants
 
-Do not silently change these values when refactoring `src/main.rs` or hardware docs:
+Do not silently change these values when refactoring `src/renderer/rpi5_ws28xx.rs` or hardware docs:
 
 - **SPI clock & encoding:** `SPI_HZ = 6_400_000` (`156.25 ns`/bit → `1.25 µs`/byte = `800 kHz` LED rate), `BIT_0 = 0xC0` (`0xE0` tuning if an `ADuM1201ARZ` batch shrinks `'0'` pulses), `BIT_1 = 0xFC`, `RESET_BYTES = 250` (`312.5 µs` LOW > `280 µs` latch spec).
 - **Contiguous DMA buffer:** Each 500-LED channel sends `12,250` bytes in a single write, which exceeds Linux's default `4096`-byte `spidev.bufsiz`. RPi 5 requires `spidev.bufsiz=65536` in `/boot/firmware/cmdline.txt`.
-- **Safe bench brightness:** Keep the default demo HSV value conservative (`48/255`, ~19%) for safe bench testing.
+- **Safe bench brightness:** Keep the `rpi5-ws28xx` default brightness conservative (`48/255`, ~19%) for safe bench testing.
+- **Hardware backend naming:** Name hardware renderers for controller + strip protocol (`src/renderer/rpi5_ws28xx.rs`, feature `rpi5-ws28xx`), not the transport (`spi`).
 - **RPi 5 pin mapping:** Avoid `SPI2` (`GPIO 2`/`3`) due to fixed `1.8 kΩ` I2C pull-ups. Use `SPI0`, `SPI1`, `SPI3`, and `SPI5`.
 - **ADuM1201 routing & isolation:** Channel directions are reversed relative to ISO7721 — feed MOSI into `VIB` (Pin 3) → `VOB` (Pin 6), tie unused `VIA` (Pin 7) directly to `GND2`, leave `VOA` (Pin 2) unconnected (`NC`), and **never bridge `GND1` and `GND2`**.
 
@@ -35,6 +39,7 @@ Do not silently change these values when refactoring `src/main.rs` or hardware d
 
 - **Binary / crate name:** `rpi5-quad-spi-leds` (kept aligned across `Cargo.toml`, `Makefile`, and `.zed/tasks.json`).
 - **Deploy overrides:** Keep machine-specific `RPI_HOST` / `RPI_DIR` overrides in an untracked `Makefile.local`, not committed in `Makefile`.
+- **Config isolation:** Keep `serde` / `toml` confined to `src/config.rs` so core modules remain serializer-agnostic (swapping TOML for JSON/YAML only touches `src/config.rs`). Precedence is always `defaults → config file → CLI flags`.
 - **Do not commit:** `target/`, build outputs, or SSH keys/secrets.
 
 ## Canonical Docs
@@ -44,5 +49,5 @@ Do not silently change these values when refactoring `src/main.rs` or hardware d
 
 ## Pre-Edit Verification Checklist
 
-- **Rust changes:** Run `make check && make rpi5`.
+- **Rust changes:** Run `make test && make check && make rpi5`.
 - **Doc / SVG changes:** Validate every edited SVG with `xml.etree.ElementTree.parse` and verify all relative markdown links resolve.

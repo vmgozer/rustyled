@@ -1,0 +1,84 @@
+# rustyled runtime configuration example (copy to `rustyled.toml` to auto-load)
+#
+# Precedence: built-in defaults -> config file (--config or ./rustyled.toml) -> CLI flags
+# All sections and keys are optional; omit anything you want left at its default.
+
+[matrix]
+width = 144              # Logical display width (horizontal pixels)
+height = 4               # Logical display height (vertical pixels)
+num_channels = 4         # Physical output channels (1..=4 on RPi 5 quad-SPI)
+leds_per_channel = 144   # Physical LEDs per strip (e.g., 144 bench, 500 full)
+scan = "horizontal"      # "horizontal" | "vertical"
+wiring = "progressive"   # "progressive" | "serpentine"
+origin = "top-left"      # "top-left" | "top-right" | "bottom-left" | "bottom-right"
+target_fps = 50          # Refresh rate in Hz (20 ms budget at 50 Hz)
+
+# Example: fractional folding of a single 144-LED strip into a 48x3 serpentine matrix:
+# width = 48
+# height = 3
+# num_channels = 1
+# leds_per_channel = 144
+# wiring = "serpentine"
+
+[runtime]
+pattern = "rainbow"      # Default when [[sequence.steps]] is omitted:
+                         # rainbow | matrix-test | chaser | gradient | solid | interactive
+# brightness = 48        # Optional override (0..=255). If omitted:
+                         #   rpi5-ws28xx default = 48 (~19% safe bench testing)
+                         #   sim default         = 220 (~86% vivid monitor preview)
+
+[sim]
+dot_shape = "rounded"    # "rounded" | "square"
+gap_h = 2                # Horizontal gap between LED dots (px)
+gap_v = 2                # Vertical gap between LED dots (px)
+# cell_size = 8          # Optional explicit LED cell size (px); auto-fitted if omitted
+
+[hardware]
+# RPi 5 WS2811 / WS2812B SPI timing invariants — change only when bench-tuning!
+spi_hz = 6400000         # 6.4 MHz (156.25 ns/bit -> 1.25 us/byte = 800 kHz LED rate)
+bit_0 = 0xC0             # 312.5 ns HIGH (try 0xE0 if an ADuM1201ARZ batch shrinks 0-bits)
+bit_1 = 0xFC             # 937.5 ns HIGH
+reset_bytes = 250        # 250 * 1.25 us = 312.5 us LOW latch (> 280 us spec)
+color_order = "grb"      # "grb" | "rgb" | "brg" | "bgr" | "rbg" | "gbr"
+# Avoid SPI2 (GPIO 2/3) — fixed 1.8 kOhm I2C pull-ups on Raspberry Pi 5.
+spi_devices = [
+    "/dev/spidev0.0",    # GPIO 10 (Pin 19)
+    "/dev/spidev1.0",    # GPIO 20 (Pin 38)
+    "/dev/spidev3.0",    # GPIO 6  (Pin 31)
+    "/dev/spidev5.0",    # GPIO 14 (Pin 8)
+]
+
+# Optional multi-step playlist (overrides [runtime].pattern when non-empty).
+# loop_mode accepts: integer >= 1 | "once" | "inf"
+# Uncomment to enable:
+#
+# [sequence]
+# loop_mode = "inf"
+# default_duration = 4.0 # optional fallback duration (fractional seconds) for steps below
+#                        # (required in multi-step lists if any step omits `duration`)
+#
+# [[sequence.steps]]
+# pattern = "rainbow"
+# duration = 4.0         # fractional seconds supported
+# repeat = 1             # integer >= 1 | "once" | "inf"
+# delay = 0.0            # pause between repeats (fractional seconds)
+# fill_color = [0, 0, 0] # optional blank/solid fill before next step
+# fill_duration = 0.5    # hold time for transition fill
+#
+# [[sequence.steps]]
+# pattern = "chaser"
+# duration = 3.5
+# repeat = 2
+# delay = 0.25
+# fill_color = [0, 0, 32]
+# fill_duration = 0.3
+#
+# [[sequence.steps]]
+# pattern = "gradient"
+# duration = 4.0
+# repeat = "once"
+#
+# [[sequence.steps]]
+# pattern = "matrix-test"
+# duration = 2.0
+# repeat = "once"
