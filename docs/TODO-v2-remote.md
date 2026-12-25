@@ -28,6 +28,7 @@ Turn `rustyled` into a **network-controlled LED controller** so the Raspberry Pi
 | Topic | Decision | Rationale / Notes |
 | :--- | :--- | :--- |
 | **Control protocol** | **REST/HTTP (JSON)** under `/api/v1/...` | Standard, debuggable with `curl`, clean Rust story, zero `.proto` codegen overhead for Phase 2. |
+| **API self-documentation** | **OpenAPI 3.1 (`utoipa`)** at `GET /api/v1/openapi.json` + optional **Swagger UI (`utoipa-swagger-ui`)** at `GET /docs` | Spec is generated directly from Rust handler/schema types so it never drifts from code. `GET /api/v1/openapi.json` is always available under `remote` (tiny, offline-safe, enables client codegen); Swagger UI HTML/JS assets sit behind an opt-in `swagger-ui` feature to avoid bloating constrained/offline builds (note: check vendored vs build-time asset fetch). |
 | **Telemetry feedback** | **SSE (`GET /api/v1/telemetry`)** + snapshot on `GET /api/v1/state` | Pushes periodic stream-health stats (~2 Hz) + immediate alerts on overrun, packet loss, or underrun so the client can throttle. **No auth-failure events** on client SSE. |
 | **Observability / retention** | **Separate `/metrics` port (`127.0.0.1:9100`, Prometheus)** + **`tracing` logs** + optional **OTLP/HTTP** (metrics + logs) | Unified `TelemetryHub` duplicates the same counters/gauges to SSE (real-time client feedback) and `/metrics`/OTLP; structured `tracing` logs emit JSON/text to stdout/`journald` and optionally push to the same OTEL Collector (→ Grafana / Prometheus / Loki, incl. `rejected_auth_packets` and mTLS errors). |
 | **Data protocol** | **DDP (UDP `4048`)** behind a `FrameSource` trait | Only `5` packets/frame for `2,000` RGB LEDs (`6,000 B`) vs `12` universes for sACN; explicit `PUSH` flag; native support in xLights / WLED / FPP. |
@@ -120,12 +121,18 @@ Why an L4 `ChaCha20-Poly1305` wrapper is worth keeping (conditionally):
 
 1. Client acquires session via `POST /api/v1/session` (over mTLS when `control_security = "mtls"`).
 2. Controller generates a random 256-bit key + 4-byte nonce prefix (via `getrandom`), stores it on the active lease, and returns it inside the JSON response.
-3. Each UDP datagram carries:
+3. Each UDP datagram carries an encapsulated L4 envelope (keeping standard DDP untouched inside):
 
 ```text
-[4B magic "RDPA"][4B session_tag][8B packet_counter][ChaCha20-Poly1305 ciphertext(DDP header + payload) + 16B tag]
+[4B magic (first byte outside 0x40..=0x7F, e.g. 0xDF 0x52 0x44 0x01)][4B session_tag][8B packet_counter][ChaCha20-Poly1305 ciphertext(inner packet) + 16B tag]
 ```
 
+- **Plain vs. encapsulated demux:** Standard DDP byte 0 always has version bits `0b01xxxxxx` (`0x40..=0x7F`), so starting the L4 envelope outside that range (e.g. `0xDF...` — **not** ASCII `'R'`/`0x52` which collides with `0x40..=0x7F`) distinguishes plain DDP from encapsulated packets cleanly in 1 byte.
+  - **When `ddp_security = "aead"` (controller-mandated):** plain DDP datagrams are **always dropped** (`rejected_auth_packets++`), never passed through.
+  - **When `ddp_security = "plain"`:** plain DDP passes straight through to `DdpAssembler` (xLights/WLED/FPP compatible).
+- **Pipeline order (authenticate per packet *before* reassembly & FEC):**
+  - *TX:* standard DDP packet(s) → (v3) `RS(k, m)` parity generation → AEAD encrypt/tag **each packet independently** with its own `packet_counter` nonce.
+  - *RX:* check magic → **verify AEAD tag + replay window + decrypt immediately per packet** (never spend reassembly RAM on unauthenticated bytes) → (v3) buffer decrypted shards in a 2-frame slot (`current` + `previous` `frame_seq`, handles out-of-order UDP naturally) and reconstruct missing shards if `>= k` arrive → de-encapsulate → pass standard DDP bytes straight to `DdpAssembler` / `FrameQueue` / renderer.
 - **12-byte nonce:** `4B nonce_prefix || 8B packet_counter` (unique per packet).
 - **Replay protection:** 64-bit sliding window on `packet_counter`.
 - **MTU safety:** Keep DDP payload `<= 1,400 B` so total packet stays safely under `1,500 B` Ethernet MTU.
@@ -134,7 +141,44 @@ Why an L4 `ChaCha20-Poly1305` wrapper is worth keeping (conditionally):
 
 ---
 
-## 6. REST/HTTPS Control Surface (`/api/v1`, mTLS)
+## 6. L4 Encapsulation & `RS(k, m)` FEC Analysis (Live Streaming Only)
+
+Applies strictly to **live UDP streaming** (autonomous playlists are uploaded over the reliable REST/HTTPS control channel, not UDP). Target baseline: **Raspberry Pi 5**, `2,000` RGB LEDs (`6,000 B`/frame) @ **`50 Hz`** (`20.0 ms` frame budget, `15.31 ms` SPI wire time).
+
+### Bandwidth Overhead (`5` even `1,200 B` data shards + `2` parity shards, `10 B` DDP + `4 B` FEC + `32 B` AEAD + `28 B` IP/UDP)
+
+| Mode | Pkts / Frame | Per-Pkt Wire Size | Frame Wire Size | Bandwidth @ `50 Hz` | vs. Plain DDP |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Plain DDP** (`4×1,440 + 240`) | 5 | ≤ `1,478 B` | `6,190 B` | **`2.48 Mbps`** (`302 KiB/s`) | baseline |
+| **AEAD only** (`ChaCha20-Poly1305`) | 5 | `1,270 B` | `6,350 B` | **`2.54 Mbps`** (`310 KiB/s`) | `+2.6%` |
+| **AEAD + RS(5, 2)** | 7 | **`1,274 B`** | `8,918 B` | **`3.57 Mbps`** (`435 KiB/s`) | **`+44.1%`** |
+
+- **`1,274 B` on the wire** leaves **`226 B` headroom** under `1,500 B` Ethernet MTU (zero IP fragmentation).
+- **`3.57 Mbps`** is **`0.36%` of 1 Gbps Ethernet** (and negligible on good Wi-Fi 6).
+- Even `1,200 B` shards divide `6,000 B` cleanly (`6,000 / 5 = 1,200 B`, zero padding waste). Survives any **2 lost packets per frame** (up to **40%** loss).
+
+### CPU & Memory Overhead (RPi 5, Cortex-A76 @ 2.4 GHz)
+
+| Resource | Estimate | % of Budget |
+| :--- | :--- | :---: |
+| **`ChaCha20-Poly1305`** (`8.5 KB`/frame) | ~**`6–17 µs`**/frame | `< 0.1%` of `20 ms` |
+| **`RS(5, 2)` decode — no loss** | **`~0 µs`** (skip parity) | `0%` |
+| **`RS(5, 2)` decode — 1–2 lost shards** | ~**`10–40 µs`**/frame (est.) | `< 0.2%` of `20 ms` |
+| **Worst-case total CPU** | **`< 60 µs`**/frame | **`< 0.3%`** of 1 core |
+| **Shard staging RAM (2 in-flight frames)** | **`16.6 KiB`** (`2 × 7 × 1,214 B`) | negligible |
+| **`FrameQueue` (`depth = 3`) + keys/tables** | **`~19 KiB`** | negligible |
+| **Total extra RAM** | **`< 40 KiB`** | `0.0005%` of 8 GB |
+
+- **Long Wi-Fi burst drops:** Per-frame `RS(k, m)` heals short drops (up to `m` lost shards per frame), not multi-hundred-ms Wi-Fi outages/roams — those rely on `FrameQueue` (`60 ms` cushion at `depth = 3`) and `idle_action = "hold-then-blank"`.
+
+### v2 vs. v3 Scope Recommendation
+
+- **Include in v2:** The L4 AEAD envelope (`0xDF...` magic, `session_tag`, `packet_counter`, Poly1305 tag) **plus** a tiny reserved **`4 B` inner framing header** inside the ciphertext (`1B inner_type`, `1B frame_seq`, `1B shard_idx`, `1B k|m` packed 4-bit nibbles — with `inner_type = 0x01` raw DDP in v2; `0x02`/`0x03` reserved for RS data/parity). Costs 4 bytes now and guarantees **zero wire-format breaking change** later.
+- **Defer to v3:** The actual `RS(k, m)` encoder/decoder, configurable `k`/`m` parameters, and multi-frame shard deadline timers — keeps Phase 2 focused and testable while leaving the `FrameSource` trait, envelope, and `/capabilities` schema cleanly ready for v3.
+
+---
+
+## 7. REST/HTTPS Control Surface (`/api/v1`, mTLS)
 
 | Method | Endpoint | Notes |
 | :--- | :--- | :--- |
@@ -153,6 +197,8 @@ Why an L4 `ChaCha20-Poly1305` wrapper is worth keeping (conditionally):
 | `POST` | `/api/v1/playback/start` | Start autonomous playback (`{ playlist_id, order: "sequential" \| "shuffle", loop_mode: "once" \| N \| "inf", brightness }`); client may disconnect after ACK. |
 | `POST` | `/api/v1/playback/stop` | Stop playback and return to `idle` (optionally blank output). |
 | `GET` | `/api/v1/telemetry` | **SSE stream** pushing client stream-health & backpressure telemetry every `500 ms` + immediate alert on overrun / loss / underrun (**no auth-failure events**). Capped at `max_sse_clients` (default `2`, returns `503` when full). |
+| `GET` | `/api/v1/openapi.json` | Download generated **OpenAPI 3.1 JSON** specification (from `utoipa` types — never drifts; usable for client codegen / Postman / Insomnia). |
+| `GET` | `/docs` *(optional feature `swagger-ui`)* | Interactive **Swagger UI** browsing `/api/v1/openapi.json` (opt-in feature to keep offline/minimal builds lean). |
 | `GET` | `/metrics` *(internal port, default `127.0.0.1:9100`)* | **Prometheus exposition endpoint** on a **separate internal scrape port** (decoupled from mTLS control API) for scraping into Prometheus / Grafana / OTEL Collector (includes `rejected_auth_packets` and render-time histograms). |
 
 ### Telemetry Snapshot Fields
@@ -162,7 +208,7 @@ Why an L4 `ChaCha20-Poly1305` wrapper is worth keeping (conditionally):
 
 ---
 
-## 7. Playback Mode & In-Memory Limits (RPi 5 Estimates)
+## 8. Playback Mode & In-Memory Limits (RPi 5 Estimates)
 
 Two playlist kinds share a pluggable `PlaylistStore` trait (initial implementation: **in-memory only**; disk spillover / compression deferred):
 
@@ -182,7 +228,7 @@ Two playlist kinds share a pluggable `PlaylistStore` trait (initial implementati
 
 ---
 
-## 8. Future Controllers Support (Constrained MCUs — Example: Gledopto Elite 4D-EXMU)
+## 9. Future Controllers Support (Constrained MCUs — Example: Gledopto Elite 4D-EXMU)
 
 The Phase 2 protocol and modular split are deliberately parameterized so future non-RPi controllers fit the **exact same wire contract** primarily via configuration and a thin platform adapter (no core protocol redesign):
 
@@ -203,7 +249,7 @@ The Phase 2 protocol and modular split are deliberately parameterized so future 
 
 ---
 
-## 9. Planned File Layout & Config Additions
+## 10. Planned File Layout & Config Additions
 
 ### New Files
 - `src/protocol.rs` — format-agnostic `PixelFormat`, `LossPolicy`, `IdleAction`, `DdpHeader`, `Capabilities`, `wire_time_us`/`max_fps` math, `SessionConfig` validation, `TelemetrySnapshot`.
@@ -211,14 +257,14 @@ The Phase 2 protocol and modular split are deliberately parameterized so future 
 - `src/remote/mod.rs` — `FrameSource` trait + module exports (`#[cfg(feature = "remote")]`).
 - `src/remote/ddp.rs` — `DdpAssembler` (byte-coverage + seq gap tracking) + AEAD unwrap + async UDP `DdpReceiver`.
 - `src/remote/telemetry.rs` — unified `TelemetryHub` (counters/gauges/render-time histogram) + `tracing` subscriber setup (stdout/journald JSON or text) fanning out to SSE (no auth-failure events), `GET /api/v1/state`, Prometheus `/metrics`, and optional OTLP/HTTP push exporter for **metrics + logs**.
-- `src/remote/api.rs` — `axum` + `rustls` mTLS REST/SSE/metrics router (`serde_json` isolated here).
+- `src/remote/api.rs` — `axum` + `rustls` mTLS REST/SSE/metrics router (`serde_json` + `utoipa` `ApiDoc` isolated here; optional `utoipa-swagger-ui` mount at `/docs` under `swagger-ui` feature).
 - `src/remote/playlist.rs` — `PlaylistStore` trait + initial `InMemoryPlaylistStore` (procedural playlists + raw `RGB24`/`HSV24` frame clips, `max_playlist_bytes` accounting, `sequential` / `shuffle` playback selector).
 - `src/remote/server.rs` — `RemoteServer` orchestrating DDP receiver, HTTPS/mTLS task, render loop, watchdog, self-test, autonomous `playback`, and graceful `Ctrl+C` blanking.
 - `src/remote/client.rs` — `RemoteClientRenderer` implementing existing `FrameRenderer` trait (mTLS negotiation, DDP/AEAD TX, background SSE telemetry listener).
 - `scripts/gen-certs.sh` — one-command helper (via `openssl`) creating CA + server cert (SANs for `127.0.0.1`, `localhost`, `rpi5-1`) + client cert under untracked `certs/`.
 
 ### Modified Files
-- [`Cargo.toml`](../Cargo.toml) — add optional `remote` feature (`tokio`, `axum`, `serde_json`, `rustls`, `tokio-rustls`, `rustls-pemfile`, `hyper`, `hyper-util`, `chacha20poly1305`, `getrandom`, `tracing`, `tracing-subscriber` — all pure Rust, zero OpenSSL); optional `otel` feature for direct OTLP/HTTP metrics + logs export.
+- [`Cargo.toml`](../Cargo.toml) — add optional `remote` feature (`tokio`, `axum`, `serde_json`, `utoipa`, `rustls`, `tokio-rustls`, `rustls-pemfile`, `hyper`, `hyper-util`, `chacha20poly1305`, `getrandom`, `tracing`, `tracing-subscriber` — all pure Rust, zero OpenSSL); optional `swagger-ui` feature (`utoipa-swagger-ui`) for interactive `/docs` (check vendored vs build-time download for offline/musl builds); optional `otel` feature for direct OTLP/HTTP metrics + logs export.
 - [`src/config.rs`](../src/config.rs) & [`rustyled.example.toml`](../rustyled.example.toml) — add optional `[[hardware.strips]]` (`output` — e.g. `"/dev/spidev0.0"` on RPi 5 or `"gpio16"` on ESP32, `leds`, `direction = "direct" | "reverse"`, falling back to uniform `spi_devices` + `leds_per_channel` + `wiring`), `[server]` (`http_bind`, `control_security = "mtls" | "plain"`, `api_token` optional, `ddp_bind`, `ddp_security = "aead" | "plain"`, `tls_cert`, `tls_key`, `client_ca`, `max_brightness`, `buffer_depth`, `loss_policy`, `max_sse_clients = 2`, `max_playlist_bytes = 536870912`, `idle_timeout_secs`, `idle_action = "blank" | "hold-then-blank"`, `idle_hold_secs = 10.0`), `[observability]` (`prometheus_enabled = true`, `metrics_bind = "127.0.0.1:9100"`, `log_level`, `log_format` = `"text" | "json"`, `otlp_enabled = false`, `otlp_endpoint`, `otlp_interval_secs`, `service_name`), and `[client]` (`control_security`, `ddp_security`, `tls_cert`, `tls_key`, `server_ca`, `allow_insecure`).
 - [`src/main.rs`](../src/main.rs) & [`src/lib.rs`](../src/lib.rs) — add `--serve`, `--remote <HOST[:PORT]>`, `--ddp-port`, `--http-bind`, `--loss-policy`, `--pixel-format`, `--max-brightness`.
 - [`.gitignore`](../.gitignore) — ignore `certs/`, `*.key`, `*.pem`.
@@ -227,7 +273,7 @@ The Phase 2 protocol and modular split are deliberately parameterized so future 
 
 ---
 
-## 10. Open Items to Confirm Before Implementation
+## 11. Open Items to Confirm Before Implementation
 
 1. **`rustls` crypto provider on `aarch64-unknown-linux-musl`:** Confirm `ring` vs. `aws-lc-rs` cross-compiles cleanly with bundled `rust-lld` (no external C cross-compiler; note `ring` may need a C compiler on `musl` — check pure-Rust `rustls-rustcrypto` or `aws-lc-rs` options before committing!).
 2. **Client `HSV24` wire encoding:** Standard DDP has no widely used `HSV24` type byte — pick whether to use a documented private `data_type` byte (e.g., `0x81` when negotiated via `PUT /api/v1/config`) or always encode `RGB24` on the wire for maximum DDP interoperability.
@@ -243,7 +289,7 @@ The Phase 2 protocol and modular split are deliberately parameterized so future 
 
 ---
 
-## 11. Verification Plan (Once Implemented)
+## 12. Verification Plan (Once Implemented)
 
 - **Unit tests (no sockets/hardware):** `protocol.rs` (DDP header round-trip, `RGB24`/`HSV24`, `wire_time_us`/`max_fps`, `SessionConfig` rejection cases), `frame_queue.rs` (`drop-oldest`, FIFO, underruns), `remote/ddp.rs` (5-packet reassembly, `apply-partial` vs `drop-incomplete`, 4-bit `seq` wraparound, AEAD encrypt/decrypt + tamper/replay rejection).
 - **Build matrix:** `make test`, `make check` (`sim`, `rpi5-ws28xx`, `sim,remote`, `rpi5-ws28xx,remote`, `--all-features`, `aarch64-unknown-linux-musl`), `make rpi5`, `make rpi5-server` — zero warnings, zero `#[allow(dead_code)]`.
