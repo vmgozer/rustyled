@@ -7,11 +7,11 @@ Repository conventions and preferences for AI agents working in this project.
 Assume documentation is viewed on **GitHub** and previewed locally via **`gh markdown-preview`** (configured in `.zed/tasks.json` as `preview markdown (gh)` — do not optimize away GitHub features for Zed's built-in preview).
 
 - **Math & formulas:** Use native GitHub LaTeX (`$...$` inline, `$$...$$` display blocks) rather than converting formulas into images/SVGs.
-- **Complex block diagrams, schematics & timing waveforms:** Prefer **hand-crafted standalone SVGs** under `docs/images/` over embedded `mermaid` blocks:
+- **Diagrams (architecture, block, flow, schematics & timing waveforms):** Default to **hand-crafted standalone SVGs** under `docs/images/` instead of embedded `mermaid` blocks for any diagram with multiple groups, parallel paths, or cross-edges (Mermaid auto-layout routinely produces misaligned boxes and tangled lines):
   - Keep grid-aligned boxes, straight orthogonal lines, consistent spacing, and an explicit `viewBox`.
   - Use a light card background (`#ffffff` with subtle `#d0d7de` border) so diagrams stay legible on both GitHub Light and Dark themes.
   - Validate every new or edited SVG as well-formed XML (`xml.etree.ElementTree.parse`).
-- **Simple flow/sequence/state diagrams:** Embedded fenced `mermaid` blocks are fine only when auto-layout stays aligned and readable.
+- **Mermaid (restricted):** Use fenced `mermaid` blocks **only** for trivial single-row/linear flows (roughly ≤5 boxes, no nested subgraphs or crossing edges). When in doubt, use SVG.
 - **Avoid:** ASCII art diagrams and PlantUML (not natively rendered by GitHub).
 - **Links:** Link directly to source files (e.g., `src/main.rs`, `Cargo.toml`) instead of duplicating code in markdown, and verify all relative links resolve after doc edits.
 

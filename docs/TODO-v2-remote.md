@@ -47,37 +47,7 @@ Turn `rustyled` into a **network-controlled LED controller** so the Raspberry Pi
 
 ## 3. Architecture Overview
 
-```mermaid
-flowchart LR
-    subgraph CLIENT["Remote Client (Workstation / xLights / FPP)"]
-        CF["FrameFiller / Sequencer"]
-        CR["RemoteClientRenderer (FrameRenderer)"]
-        CF --> CR
-    end
-
-    subgraph CTRL["LED Controller Daemon (--serve on RPi 5 or Sim)"]
-        API["HTTPS mTLS :8443 (/api/v1/*)"]
-        HUB["TelemetryHub (counters / gauges / histograms)"]
-        TEL["mTLS SSE /api/v1/telemetry (no auth events)"]
-        OBS["/metrics (Prom) + tracing logs + OTLP (metrics+logs)"]
-        DDP["DdpReceiver UDP :4048 (FrameSource)"]
-        BUF["Bounded FrameQueue (depth=3, drop-oldest)"]
-        LOOP["Paced Render Loop (target_fps, watchdog, self-test)"]
-        HW["Rpi5Ws28xxRenderer or DisplaySimRenderer"]
-
-        DDP --> BUF --> LOOP --> HW
-        API --> LOOP
-        DDP -.-> HUB
-        LOOP -.-> HUB
-        HUB --> TEL
-        HUB --> OBS
-    end
-
-    CR -->|"HTTPS mTLS JSON (control + key)"| API
-    TEL -->|"mTLS SSE (backpressure / loss)"| CR
-    CR -->|"DDP UDP :4048 (ChaCha20-Poly1305 AEAD)"| DDP
-    OBS -->|"scrape / push"| GRAF["Grafana / Loki / OTEL Collector"]
-```
+![Phase 2 Remote Controller Architecture Diagram](images/phase2-architecture.svg)
 
 ---
 
