@@ -8,7 +8,12 @@ Assume documentation is viewed on **GitHub** and previewed locally via **`gh mar
 
 - **Math & formulas:** Use native GitHub LaTeX (`$...$` inline, `$$...$$` display blocks) rather than converting formulas into images/SVGs.
 - **Diagrams (architecture, block, flow, schematics & timing waveforms):** Default to **hand-crafted standalone SVGs** under `docs/images/` instead of embedded `mermaid` blocks for any diagram with multiple groups, parallel paths, or cross-edges (Mermaid auto-layout routinely produces misaligned boxes and tangled lines):
-  - Keep grid-aligned boxes, straight orthogonal lines, consistent spacing, and an explicit `viewBox`.
+  - Keep grid-aligned boxes, straight orthogonal lines, consistent spacing, and an explicit `viewBox` — expand the `viewBox` rather than squeezing elements.
+  - Leave generous corridors (`80–120 px` between major columns, `45–65 px` between stacked rows) and dedicate a separate horizontal/vertical lane to each crossing bus.
+  - Pull `marker-end` arrow endpoints back `~4 px` from target box borders so arrowhead tips don't press into strokes.
+  - **No filled label pills over lines:** Place line labels directly above (`6–8 px` clear) or below (`12–16 px` clear) unobstructed horizontal segments so dashes are never erased and text never crosses lines or container borders.
+  - Check that every centered label's estimated width stays strictly inside its corridor (never overlapping a parent box border).
+  - Use dashed/distinct-color borders to mark deferred/future-phase modules, with a matching legend entry.
   - Use a light card background (`#ffffff` with subtle `#d0d7de` border) so diagrams stay legible on both GitHub Light and Dark themes.
   - Validate every new or edited SVG as well-formed XML (`xml.etree.ElementTree.parse`).
 - **Mermaid (restricted):** Use fenced `mermaid` blocks **only** for trivial single-row/linear flows (roughly ≤5 boxes, no nested subgraphs or crossing edges). When in doubt, use SVG.
