@@ -36,7 +36,7 @@ Turn `rustyled` into a **network-controlled LED controller** so the Raspberry Pi
 | **Hardware invariants vs. negotiation** | **Controller owns ALL physical topology & timing**; client negotiates stream params | Controller knows its attached strips, SPI channels, pixel counts, `direct`/`reverse` indexing, `scan`/`wiring`/`origin`, `color_order`, `bit_0`, `bit_1`, `reset_bytes`, `spi_hz`, `max_brightness`, `wire_time_us`, and `max_fps` — **all read-only** in `/capabilities` (configured in controller's local `rustyled.toml`). Client sees only a **contiguous logical canvas** (`width × height`) and negotiates `target_fps`, `brightness`, `buffer_depth`, `loss_policy`, `pixel_format`, and watchdog settings; invalid requests return `422`. |
 | **Hardware safety cap** | Local controller `max_brightness` (default `48` on `rpi5-ws28xx`, `255` on `sim`) | Remote clients cannot exceed local `rustyled.toml` safety cap. |
 | **Playback mode (autonomous)** | **In-memory `PlaylistStore`** (future disk spillover) | Upload once, disconnect, and play back autonomously in **`sequential`** or **`shuffle`** order (`once \| N \| inf`). Supports both procedural step playlists (`< 1 KB`, infinite) and pre-rendered `RGB24`/`HSV24` frame clips (guarded by `[server].max_playlist_bytes`, default `512 MiB`). Idle watchdog does **not** interrupt `playback`. |
-| **Idle watchdog** | `idle_timeout_secs = 5.0`, `idle_action = "blank"` (or `"hold"`) | Applies to live `streaming` mode only — crashed/disconnected clients never leave strips stuck at high power. Does **not** interrupt autonomous `playback`. |
+| **Idle watchdog** | `idle_timeout_secs = 5.0`, `idle_action = "blank"` \| `"hold-then-blank"` (`idle_hold_secs = 10.0`) | Applies to live `streaming` mode only. Default **`"blank"`** actively transmits & latches `Rgb::BLACK` immediately on timeout. **`"hold-then-blank"`** rides out brief hiccups before actively blanking — no unbounded indefinite `"hold"` so a crashed client can never leave strips stuck at high power. Does **not** interrupt autonomous `playback`. |
 | **Control/SSE security** | **Conditional: `control_security = "mtls"`** (default) \| **`"plain"`** | mTLS uses `rustls` (TLS 1.3, pure Rust, zero OpenSSL, static `musl`-safe). `"plain"` opt-in supports constrained controllers (e.g., future ESP32 targets) or isolated bench VLANs (with optional `api_token`). **Server-mandated:** if enabled on the controller, TLS listener rejects plain HTTP/missing certs and the client **cannot** downgrade. |
 | **DDP UDP security** | **Conditional: `ddp_security = "aead"`** (default) \| **`"plain"`** | L4 `ChaCha20-Poly1305` envelope bootstrapped over `POST /api/v1/session` (`+32 B`/pkt, replay window). `< 10 µs`/frame on Cortex-A76 and ~`100–250 µs` on ESP32 (no hardware AES needed, no DTLS state machine). **Discoverable & server-mandated:** controller advertises supported/enabled cipher + parameters in `/capabilities`; when enabled, plain UDP packets are dropped and client **must** use it (no downgrade). |
 | **Portability (future ESP32)** | Keep core protocol structs `no_std`-friendly | Keep `DdpHeader`, AEAD framing, `PixelFormat`, and `MatrixMapper` free of `tokio`/`axum`/`rustls` so a future ESP32 firmware can reuse the exact same wire format and security modes. |
@@ -168,10 +168,10 @@ Why an L4 `ChaCha20-Poly1305` wrapper is worth keeping (conditionally):
 
 | Method | Endpoint | Notes |
 | :--- | :--- | :--- |
-| `GET` | `/api/v1/capabilities` | **Read-only invariants:** board model, logical canvas (`width`, `height`, `max_leds`), physical topology (`num_channels`, `strips` summary with `leds`/`direction`, `scan`, `wiring`, `origin`), `spi_hz`, `bit_0`, `bit_1`, `reset_bytes`, `color_order`, `max_brightness`, `wire_time_us`, `max_fps`, supported `pixel_formats`, `patterns`, `loss_policies`, `playback_supported`, `storage_backend`, `max_playlist_bytes`, `security`, `firmware_version`. |
+| `GET` | `/api/v1/capabilities` | **Read-only invariants:** board model, logical canvas (`width`, `height`, `max_leds`), physical topology (`num_channels`, `strips` summary with generic `output`/`leds`/`direction`, `scan`, `wiring`, `origin`), optional `transport_params` (e.g. `spi_hz`/`bit_0`/`bit_1`/`reset_bytes` on `rpi5-ws28xx`), `color_order`, `max_brightness`, `wire_time_us`, `max_fps`, `has_power_relay`, supported `pixel_formats`, `patterns`, `loss_policies`, `max_sse_clients`, `playback_supported`, `playback_kinds` (`["procedural", "raw_clips"]`), `storage_backend`, `max_playlist_bytes`, `security`, `firmware_version`. |
 | `GET` | `/api/v1/state` | `mode` (`idle \| streaming \| self-test \| playback`), active lease info, active playlist/clip info, `uptime_secs`, and full telemetry snapshot. |
 | `GET` | `/api/v1/config` | Currently active runtime session config. |
-| `PUT` | `/api/v1/config` | Negotiate session params only: `target_fps`, `brightness`, `buffer_depth`, `loss_policy`, `pixel_format` (`rgb24` \| `hsv24`), `idle_timeout_secs`, `idle_action` (physical mapping & hardware timing are **read-only controller invariants**). Returns `200` with active config or `422` with structured validation errors. |
+| `PUT` | `/api/v1/config` | Negotiate session params only: `target_fps`, `brightness`, `buffer_depth`, `loss_policy`, `pixel_format` (`rgb24` \| `hsv24`), `idle_timeout_secs`, `idle_action` (`"blank"` \| `"hold-then-blank"`), `idle_hold_secs` (physical mapping & hardware timing are **read-only controller invariants**). Returns `200` with active config or `422` with structured validation errors. |
 | `POST` | `/api/v1/session` | Acquire exclusive writer lease (`{ client_name }`, optional `?force=true`). Returns `{ session_id, expires_in_secs, ddp_security, session_key_b64, nonce_prefix_b64 }`. |
 | `DELETE` | `/api/v1/session` | Release lease and revoke UDP session key (`X-Session-Id`). |
 | `POST` | `/api/v1/reset` | Clear queue, cancel self-test, revoke lease, restore local defaults, blank output. |
@@ -182,7 +182,7 @@ Why an L4 `ChaCha20-Poly1305` wrapper is worth keeping (conditionally):
 | `DELETE` | `/api/v1/playlists/:id` | Delete a stored playlist/clip and reclaim memory. |
 | `POST` | `/api/v1/playback/start` | Start autonomous playback (`{ playlist_id, order: "sequential" \| "shuffle", loop_mode: "once" \| N \| "inf", brightness }`); client may disconnect after ACK. |
 | `POST` | `/api/v1/playback/stop` | Stop playback and return to `idle` (optionally blank output). |
-| `GET` | `/api/v1/telemetry` | **SSE stream** pushing client stream-health & backpressure telemetry every `500 ms` + immediate alert on overrun / loss / underrun (**no auth-failure events**). |
+| `GET` | `/api/v1/telemetry` | **SSE stream** pushing client stream-health & backpressure telemetry every `500 ms` + immediate alert on overrun / loss / underrun (**no auth-failure events**). Capped at `max_sse_clients` (default `2`, returns `503` when full). |
 | `GET` | `/metrics` *(internal port, default `127.0.0.1:9100`)* | **Prometheus exposition endpoint** on a **separate internal scrape port** (decoupled from mTLS control API) for scraping into Prometheus / Grafana / OTEL Collector (includes `rejected_auth_packets` and render-time histograms). |
 
 ### Telemetry Snapshot Fields
@@ -208,11 +208,32 @@ Two playlist kinds share a pluggable `PlaylistStore` trait (initial implementati
 - **Default cap:** `[server].max_playlist_bytes = 536870912` (**`512 MiB`** ≈ **30 min** of uncompressed `2,000`-LED @ `50 Hz` playback, leaving >90% of an 8 GB RPi 5 free for OS + daemon). Uploads exceeding the cap fail cleanly with `413 Payload Too Large`.
 - **Playback ordering:** `sequential` (as-received) or `shuffle` (randomized selection from playlist items, optionally avoiding immediate back-to-back repeats) with `loop_mode` = `once | N | inf`.
 - **Disconnect / reconnect behavior:** Once `POST /api/v1/playlists` + `POST /api/v1/playback/start` are ACKed, playback runs on the controller's render loop completely decoupled from any client connection. The client may stay connected to watch SSE telemetry or issue commands (`stop`, `reset`, `clear`, `self-test`, start another playlist), disconnect cleanly, or reconnect later with **zero effect on active playback**. The idle watchdog only applies to live `streaming` mode.
-- **Capabilities advertised:** `playback_supported`, `storage_backend: "memory"`, `max_playlist_bytes`, `playlist_bytes_used`.
+- **Capabilities advertised:** `playback_supported`, `playback_kinds` (`["procedural", "raw_clips"]` on RPi 5; `["procedural"]` on constrained MCUs), `storage_backend: "memory"`, `max_playlist_bytes`, `playlist_bytes_used`.
 
 ---
 
-## 8. Planned File Layout & Config Additions
+## 8. Future Controllers Support (Constrained MCUs — Example: Gledopto Elite 4D-EXMU)
+
+The Phase 2 protocol and modular split are deliberately parameterized so future non-RPi controllers fit the **exact same wire contract** primarily via configuration and a thin platform adapter (no core protocol redesign):
+
+### Reference Example: Gledopto Elite 4D-EXMU (`GL-C-618WL`)
+
+| Spec | Value (Public Specs) | Design Impact |
+| :--- | :--- | :--- |
+| **MCU / SRAM** | Classic ESP32 @ 240 MHz, 520 KB SRAM (~250–300 KB usable heap, no PSRAM assumed) | Fits `FrameBuffer` (`6 KB` @ `2,000` LEDs), `FrameQueue` (`depth = 3`, `18 KB`), DDP assembler, and `ChaCha20-Poly1305` (`~100–250 µs`/frame, `< 1.5%` of `20 ms`). |
+| **Flash** | 4–8 MB SPI Flash (~1.5–1.9 MB OTA app slot on 4 MB) | Do **not** pull `tokio`/`axum`/`rustls`/`tracing-subscriber` into the shared core; ESP32 uses a thin `esp-idf-svc` adapter (`std` works there) speaking the same API contract. |
+| **Networking** | RJ45 Ethernet + 2.4 GHz Wi-Fi | Hardwired Ethernet gives near-zero UDP loss for DDP `4048`. Set `control_security = "plain"` (+ optional `api_token`) to avoid TLS 1.3 X.509 heap pressure; `ddp_security = "aead"` still fits easily. |
+| **Outputs & Power** | 4 digital channels (`GPIO 16, 12, 4, 2`), 15 A max / 20 A fuse, onboard power relay | Matches 4-channel `[[hardware.strips]]` using generic `output` names (e.g., `"gpio16"` instead of Linux `"/dev/spidev0.0"`). `max_brightness` protects the 15 A budget; `clear` / `idle_action = "blank"` can optionally trip the relay (`has_power_relay: true`). Note `GPIO 2` and `GPIO 12` are ESP32 strapping pins (buffered on the PCB). |
+| **Observability** | Tight heap/sockets | Cap SSE at `max_sse_clients = 1–2`. Keep `prometheus_enabled` optional and **OTLP push opt-in** (typically disabled on classic ESP32; let an off-box OTEL Collector scrape/ingest instead). |
+| **Playback** | Limited free SRAM | Advertise `playback_kinds = ["procedural"]` (`< 1 KB` playlists) with `max_playlist_bytes = 0` (or `~32–64 KiB` for tiny clips). |
+
+> **Stock WLED Bonus:** Out of the box, the `GL-C-618WL` ships with **WLED**, which already speaks plain **DDP (`UDP 4048`)** — so our Phase 2 client (`ddp_security = "plain"`) can drive a stock Elite 4D-EXMU immediately before writing any custom Rust ESP32 firmware.
+
+*(Exact Flash size `4 MB` vs `8 MB` and Ethernet PHY chip can vary by hardware batch; re-verify against the unit's physical datasheet before writing a custom ESP32 board target.)*
+
+---
+
+## 9. Planned File Layout & Config Additions
 
 ### New Files
 - `src/protocol.rs` — format-agnostic `PixelFormat`, `LossPolicy`, `IdleAction`, `DdpHeader`, `Capabilities`, `wire_time_us`/`max_fps` math, `SessionConfig` validation, `TelemetrySnapshot`.
@@ -228,7 +249,7 @@ Two playlist kinds share a pluggable `PlaylistStore` trait (initial implementati
 
 ### Modified Files
 - [`Cargo.toml`](../Cargo.toml) — add optional `remote` feature (`tokio`, `axum`, `serde_json`, `rustls`, `tokio-rustls`, `rustls-pemfile`, `hyper`, `hyper-util`, `chacha20poly1305`, `getrandom`, `tracing`, `tracing-subscriber` — all pure Rust, zero OpenSSL); optional `otel` feature for direct OTLP/HTTP metrics + logs export.
-- [`src/config.rs`](../src/config.rs) & [`rustyled.example.toml`](../rustyled.example.toml) — add optional `[[hardware.strips]]` (`spi_device`, `leds`, `direction = "direct" | "reverse"`, falling back to uniform `spi_devices` + `leds_per_channel` + `wiring`), `[server]` (`http_bind`, `control_security = "mtls" | "plain"`, `api_token` optional, `ddp_bind`, `ddp_security = "aead" | "plain"`, `tls_cert`, `tls_key`, `client_ca`, `max_brightness`, `buffer_depth`, `loss_policy`, `max_playlist_bytes = 536870912`, `idle_timeout_secs`, `idle_action`), `[observability]` (`prometheus_enabled`, `metrics_bind = "127.0.0.1:9100"`, `log_level`, `log_format` = `"text" | "json"`, `otlp_endpoint`, `otlp_interval_secs`, `service_name`), and `[client]` (`control_security`, `ddp_security`, `tls_cert`, `tls_key`, `server_ca`, `allow_insecure`).
+- [`src/config.rs`](../src/config.rs) & [`rustyled.example.toml`](../rustyled.example.toml) — add optional `[[hardware.strips]]` (`output` — e.g. `"/dev/spidev0.0"` on RPi 5 or `"gpio16"` on ESP32, `leds`, `direction = "direct" | "reverse"`, falling back to uniform `spi_devices` + `leds_per_channel` + `wiring`), `[server]` (`http_bind`, `control_security = "mtls" | "plain"`, `api_token` optional, `ddp_bind`, `ddp_security = "aead" | "plain"`, `tls_cert`, `tls_key`, `client_ca`, `max_brightness`, `buffer_depth`, `loss_policy`, `max_sse_clients = 2`, `max_playlist_bytes = 536870912`, `idle_timeout_secs`, `idle_action = "blank" | "hold-then-blank"`, `idle_hold_secs = 10.0`), `[observability]` (`prometheus_enabled = true`, `metrics_bind = "127.0.0.1:9100"`, `log_level`, `log_format` = `"text" | "json"`, `otlp_enabled = false`, `otlp_endpoint`, `otlp_interval_secs`, `service_name`), and `[client]` (`control_security`, `ddp_security`, `tls_cert`, `tls_key`, `server_ca`, `allow_insecure`).
 - [`src/main.rs`](../src/main.rs) & [`src/lib.rs`](../src/lib.rs) — add `--serve`, `--remote <HOST[:PORT]>`, `--ddp-port`, `--http-bind`, `--loss-policy`, `--pixel-format`, `--max-brightness`.
 - [`.gitignore`](../.gitignore) — ignore `certs/`, `*.key`, `*.pem`.
 - [`Makefile`](../Makefile) & [`.zed/tasks.json`](../.zed/tasks.json) — add `rpi5-server`, `sim-server`, extend `check`.
@@ -236,7 +257,7 @@ Two playlist kinds share a pluggable `PlaylistStore` trait (initial implementati
 
 ---
 
-## 9. Open Items to Confirm Before Implementation
+## 10. Open Items to Confirm Before Implementation
 
 1. **`rustls` crypto provider on `aarch64-unknown-linux-musl`:** Confirm `ring` vs. `aws-lc-rs` cross-compiles cleanly with bundled `rust-lld` (no external C cross-compiler; note `ring` may need a C compiler on `musl` — check pure-Rust `rustls-rustcrypto` or `aws-lc-rs` options before committing!).
 2. **Client `HSV24` wire encoding:** Standard DDP has no widely used `HSV24` type byte — pick whether to use a documented private `data_type` byte (e.g., `0x81` when negotiated via `PUT /api/v1/config`) or always encode `RGB24` on the wire for maximum DDP interoperability.
@@ -252,7 +273,7 @@ Two playlist kinds share a pluggable `PlaylistStore` trait (initial implementati
 
 ---
 
-## 10. Verification Plan (Once Implemented)
+## 11. Verification Plan (Once Implemented)
 
 - **Unit tests (no sockets/hardware):** `protocol.rs` (DDP header round-trip, `RGB24`/`HSV24`, `wire_time_us`/`max_fps`, `SessionConfig` rejection cases), `frame_queue.rs` (`drop-oldest`, FIFO, underruns), `remote/ddp.rs` (5-packet reassembly, `apply-partial` vs `drop-incomplete`, 4-bit `seq` wraparound, AEAD encrypt/decrypt + tamper/replay rejection).
 - **Build matrix:** `make test`, `make check` (`sim`, `rpi5-ws28xx`, `sim,remote`, `rpi5-ws28xx,remote`, `--all-features`, `aarch64-unknown-linux-musl`), `make rpi5`, `make rpi5-server` — zero warnings, zero `#[allow(dead_code)]`.
