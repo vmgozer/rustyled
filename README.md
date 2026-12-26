@@ -22,6 +22,8 @@ A 4-channel hardware SPI LED driver in Rust for **Raspberry Pi 5**, built to dri
 | [Physical Design & Cabling](docs/physical-design.md) | Isolation creepage/clearance, grounding, Belden 9770/9939 cable termination, strain relief, and power injection |
 | [Raspberry Pi 5 Setup](docs/raspberry-pi-setup.md) | Enabling 4× SPI overlays and setting `spidev.bufsiz=65536` |
 | [Single-Channel Reference (Rev 4)](docs/rpi-led-schematics-latex.md) | Canonical Rev 4 hardware reference with embedded `schematics.jpg`, LaTeX math, and Python test code |
+| [Glossary](docs/glossary.md) | Acronyms, protocols, crypto, observability, and hardware terminology with external spec links |
+| [Hardware & Platform References](docs/references.md) | RPi 5 / RP1, WS2811/WS2812B, ADuM1201, and Gledopto Elite 4D-EXMU (ESP32) datasheets & SDK guides |
 
 ## Quick Start
 

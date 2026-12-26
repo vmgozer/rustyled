@@ -74,7 +74,7 @@
   <rect x="498" y="166" width="308" height="76" rx="7" fill="#ffffff" stroke="#0969da" stroke-width="1.5"/>
   <text x="652" y="191" font-size="12.2" font-weight="700" fill="#0969da" text-anchor="middle">REST / HTTPS :8443</text>
   <text x="652" y="209" font-size="10" fill="#57606a" text-anchor="middle">/capabilities  /state  /config  /session  /openapi.json</text>
-  <text x="652" y="226" font-size="10" fill="#57606a" text-anchor="middle">/reset  /clear  /self-test  /playlists  /docs (opt.)</text>
+  <text x="652" y="226" font-size="10" fill="#57606a" text-anchor="middle">/admin/*  /playlists  /docs (opt.)</text>
 
   <rect x="844" y="166" width="292" height="76" rx="7" fill="#f5f0ff" stroke="#8250df" stroke-width="1.5"/>
   <text x="990" y="191" font-size="12.2" font-weight="700" fill="#6639ba" text-anchor="middle">TelemetryHub + tracing</text>

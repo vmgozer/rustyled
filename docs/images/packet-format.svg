@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1360 650" width="1360" height="650" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <!-- Light card background for legibility on both GitHub Light and Dark themes -->
+  <rect x="0.5" y="0.5" width="1359" height="649" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+
+  <!-- Header -->
+  <text x="36" y="40" font-size="20" font-weight="700" fill="#1f2328">UDP :4048 Packet Formats — Plain DDP, v2 AEAD Envelope &amp; v3 AEAD + RS(k, m)</text>
+  <text x="36" y="64" font-size="13" fill="#57606a">All inner framing headers, DDP bytes, and RS parity shards sit inside the encrypted &amp; authenticated ChaCha20-Poly1305 ciphertext.</text>
+
+  <!-- ===================================================================== -->
+  <!-- ROW 1: Plain DDP (opt-in)                                             -->
+  <!-- ===================================================================== -->
+  <text x="36" y="108" font-size="15" font-weight="700" fill="#57606a">1. Plain Standard DDP (opt-in: ddp_security = "plain"  •  xLights / WLED / FPP)</text>
+
+  <!-- 10B DDP Header -->
+  <rect x="36" y="122" width="210" height="58" rx="6" fill="#eef2f6" stroke="#8c959f" stroke-width="1.5"/>
+  <text x="141" y="146" font-size="12.5" font-weight="700" fill="#24292f" text-anchor="middle">DDP Header (10 B)</text>
+  <text x="141" y="166" font-size="10.5" fill="#57606a" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">byte 0: 0x40..0x7F</text>
+
+  <!-- Payload -->
+  <rect x="252" y="122" width="580" height="58" rx="6" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.5"/>
+  <text x="542" y="146" font-size="12.5" font-weight="700" fill="#24292f" text-anchor="middle">RGB24 Pixel Payload (≤ 1,440 B = 480 px)</text>
+  <text x="542" y="166" font-size="10.5" fill="#57606a" text-anchor="middle">Cleartext • Unauthenticated • 5 pkts/frame for 2,000 LEDs</text>
+
+  <!-- Total note -->
+  <text x="854" y="155" font-size="12" fill="#57606a">≤ 1,450 B UDP  (≤ 1,478 B wire)</text>
+
+  <!-- ===================================================================== -->
+  <!-- ROW 2: v2 Encapsulated AEAD Packet                                    -->
+  <!-- ===================================================================== -->
+  <text x="36" y="232" font-size="15" font-weight="700" fill="#116329">2. v2 L4 AEAD Envelope (default: ddp_security = "aead"  •  inner_type = 0x01)</text>
+
+  <!-- Cleartext outer envelope bracket (24 px vertical gap below title) -->
+  <text x="219" y="264" font-size="11" font-weight="600" fill="#0969da" text-anchor="middle">Cleartext outer header (16 B)</text>
+  <path d="M 36 280 L 36 273 L 402 273 L 402 280" fill="none" stroke="#0969da" stroke-width="1.5"/>
+
+  <!-- Encrypted + authenticated bracket -->
+  <text x="733" y="264" font-size="11" font-weight="700" fill="#116329" text-anchor="middle">Encrypted &amp; authenticated ciphertext (ChaCha20-Poly1305)</text>
+  <path d="M 410 280 L 410 273 L 1056 273 L 1056 280" fill="none" stroke="#1a7f37" stroke-width="1.6"/>
+
+  <!-- Cleartext Magic 4B -->
+  <rect x="36" y="286" width="118" height="62" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+  <text x="95" y="312" font-size="12" font-weight="700" fill="#0550ae" text-anchor="middle">Magic (4 B)</text>
+  <text x="95" y="332" font-size="10.2" fill="#0969da" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">0xDF 52 44 01</text>
+
+  <!-- session_tag 4B -->
+  <rect x="160" y="286" width="112" height="62" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+  <text x="216" y="312" font-size="11.8" font-weight="700" fill="#0550ae" text-anchor="middle">session_tag</text>
+  <text x="216" y="332" font-size="10.5" fill="#0969da" text-anchor="middle">4 B</text>
+
+  <!-- packet_counter 8B -->
+  <rect x="278" y="286" width="124" height="62" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+  <text x="340" y="312" font-size="11.8" font-weight="700" fill="#0550ae" text-anchor="middle">pkt_counter</text>
+  <text x="340" y="332" font-size="10.5" fill="#0969da" text-anchor="middle">8 B (u64)</text>
+
+  <!-- Ciphertext container -->
+  <rect x="410" y="286" width="646" height="62" rx="6" fill="#dafbe1" fill-opacity="0.55" stroke="#1a7f37" stroke-width="1.7"/>
+  <!-- Inner 4B header -->
+  <rect x="418" y="294" width="178" height="46" rx="4" fill="#ffffff" stroke="#1a7f37" stroke-width="1.3"/>
+  <text x="507" y="313" font-size="11" font-weight="700" fill="#116329" text-anchor="middle">Inner Hdr (4 B)</text>
+  <text x="507" y="330" font-size="9.6" fill="#57606a" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">0x01|seq|idx|k:m=0</text>
+  <!-- DDP Header 10B -->
+  <rect x="602" y="294" width="128" height="46" rx="4" fill="#ffffff" stroke="#1a7f37" stroke-width="1.3"/>
+  <text x="666" y="313" font-size="11" font-weight="700" fill="#116329" text-anchor="middle">DDP Hdr (10 B)</text>
+  <text x="666" y="330" font-size="9.8" fill="#57606a" text-anchor="middle">standard v1</text>
+  <!-- Pixel payload -->
+  <rect x="736" y="294" width="312" height="46" rx="4" fill="#ffffff" stroke="#1a7f37" stroke-width="1.3"/>
+  <text x="892" y="313" font-size="11.2" font-weight="700" fill="#116329" text-anchor="middle">RGB24 / HSV24 Payload (≤ 1,396 B)</text>
+  <text x="892" y="330" font-size="9.8" fill="#57606a" text-anchor="middle">unmodified DDP pixel data</text>
+
+  <!-- Poly1305 Tag 16B -->
+  <rect x="1064" y="286" width="142" height="62" rx="6" fill="#fff8c5" stroke="#9a6700" stroke-width="1.6"/>
+  <text x="1135" y="312" font-size="11.8" font-weight="700" fill="#7d4e00" text-anchor="middle">Poly1305 Tag</text>
+  <text x="1135" y="332" font-size="10.5" fill="#9a6700" text-anchor="middle">16 B (cleartext)</text>
+
+  <text x="1222" y="312" font-size="11.5" font-weight="600" fill="#1f2328">≤ 1,442 B UDP</text>
+  <text x="1222" y="331" font-size="10.5" fill="#57606a">≤ 1,470 B wire</text>
+
+  <!-- Nonce note directly below row 2 -->
+  <text x="36" y="372" font-size="11.2" fill="#57606a">12 B Nonce = 4 B nonce_prefix (minted over mTLS in POST /api/v1/session) ‖ 8 B packet_counter  •  64-bit sliding replay window checked before decrypt</text>
+
+  <!-- ===================================================================== -->
+  <!-- ROW 3: v3 Encapsulated AEAD + RS(k, m) Shard (deferred)               -->
+  <!-- ===================================================================== -->
+  <text x="36" y="418" font-size="15" font-weight="700" fill="#cf222e">3. v3 L4 AEAD + RS(k, m) FEC Shard (deferred to v3  •  inner_type = 0x02 data / 0x03 parity)</text>
+
+  <!-- Cleartext outer envelope bracket -->
+  <text x="219" y="450" font-size="11" font-weight="600" fill="#0969da" text-anchor="middle">Cleartext outer header (16 B)</text>
+  <path d="M 36 466 L 36 459 L 402 459 L 402 466" fill="none" stroke="#0969da" stroke-width="1.5"/>
+
+  <!-- Encrypted RS shard bracket -->
+  <text x="733" y="450" font-size="11" font-weight="700" fill="#cf222e" text-anchor="middle">Encrypted &amp; authenticated RS shard ciphertext (ChaCha20-Poly1305)</text>
+  <path d="M 410 466 L 410 459 L 1056 459 L 1056 466" fill="none" stroke="#cf222e" stroke-width="1.6" stroke-dasharray="5,3"/>
+
+  <!-- Cleartext Magic 4B -->
+  <rect x="36" y="472" width="118" height="62" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+  <text x="95" y="498" font-size="12" font-weight="700" fill="#0550ae" text-anchor="middle">Magic (4 B)</text>
+  <text x="95" y="518" font-size="10.2" fill="#0969da" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">0xDF 52 44 01</text>
+
+  <!-- session_tag 4B -->
+  <rect x="160" y="472" width="112" height="62" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+  <text x="216" y="498" font-size="11.8" font-weight="700" fill="#0550ae" text-anchor="middle">session_tag</text>
+  <text x="216" y="518" font-size="10.5" fill="#0969da" text-anchor="middle">4 B</text>
+
+  <!-- packet_counter 8B -->
+  <rect x="278" y="472" width="124" height="62" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+  <text x="340" y="498" font-size="11.8" font-weight="700" fill="#0550ae" text-anchor="middle">pkt_counter</text>
+  <text x="340" y="518" font-size="10.5" fill="#0969da" text-anchor="middle">8 B (u64)</text>
+
+  <!-- Encrypted RS Shard Container (dashed red accent for v3) -->
+  <rect x="410" y="472" width="646" height="62" rx="6" fill="#fff8f6" stroke="#cf222e" stroke-width="1.8" stroke-dasharray="6,3"/>
+  <!-- Inner 4B header -->
+  <rect x="418" y="480" width="178" height="46" rx="4" fill="#ffffff" stroke="#cf222e" stroke-width="1.3" stroke-dasharray="4,2"/>
+  <text x="507" y="499" font-size="11" font-weight="700" fill="#cf222e" text-anchor="middle">Inner Hdr (4 B)</text>
+  <text x="507" y="516" font-size="9.6" fill="#57606a" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">0x02/03|seq|idx|k:m</text>
+  <!-- RS Shard body -->
+  <rect x="602" y="480" width="446" height="46" rx="4" fill="#ffffff" stroke="#cf222e" stroke-width="1.3" stroke-dasharray="4,2"/>
+  <text x="825" y="499" font-size="10.9" font-weight="700" fill="#cf222e" text-anchor="middle">Data Shard (10 B DDP Hdr + 1,200 B px)  OR  RS Parity Shard (1,210 B)</text>
+  <text x="825" y="516" font-size="9.6" fill="#57606a" text-anchor="middle">Encrypted identically — attacker cannot distinguish data vs. parity or forge EC bytes</text>
+
+  <!-- Poly1305 Tag 16B -->
+  <rect x="1064" y="472" width="142" height="62" rx="6" fill="#fff8c5" stroke="#9a6700" stroke-width="1.6"/>
+  <text x="1135" y="498" font-size="11.8" font-weight="700" fill="#7d4e00" text-anchor="middle">Poly1305 Tag</text>
+  <text x="1135" y="518" font-size="10.5" fill="#9a6700" text-anchor="middle">16 B (cleartext)</text>
+
+  <text x="1222" y="498" font-size="11.5" font-weight="600" fill="#cf222e">1,246 B UDP</text>
+  <text x="1222" y="517" font-size="10.5" fill="#57606a">1,274 B wire</text>
+
+  <!-- Example note directly below row 3 -->
+  <text x="36" y="558" font-size="11.2" fill="#57606a">Example (2,000 LEDs, RS 5+2): 7 pkts/frame × 1,274 B wire = 8,918 B/frame (3.57 Mbps @ 50 Hz)  •  226 B MTU headroom under 1,500 B Ethernet</text>
+
+  <!-- Footer Legend -->
+  <rect x="36" y="582" width="1288" height="44" rx="7" fill="#f6f8fa" stroke="#e5e9ef"/>
+  <g font-size="11.5" fill="#57606a">
+    <rect x="64" y="595" width="26" height="18" rx="3" fill="#ddf4ff" stroke="#0969da" stroke-width="1.3"/>
+    <text x="98" y="608">Cleartext outer header</text>
+
+    <rect x="304" y="595" width="26" height="18" rx="3" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.4"/>
+    <text x="338" y="608">Encrypted payload (v2)</text>
+
+    <rect x="544" y="595" width="26" height="18" rx="3" fill="#fff8c5" stroke="#9a6700" stroke-width="1.3"/>
+    <text x="578" y="608">AEAD integrity tag</text>
+
+    <rect x="756" y="595" width="26" height="18" rx="3" fill="#eef2f6" stroke="#8c959f" stroke-width="1.3"/>
+    <text x="790" y="608">Plain DDP (opt-in)</text>
+
+    <rect x="962" y="595" width="26" height="18" rx="3" fill="#fff8f6" stroke="#cf222e" stroke-width="1.5" stroke-dasharray="4,2"/>
+    <text x="996" y="608">Encrypted RS shard (deferred to v3)</text>
+  </g>
+</svg>
