@@ -204,10 +204,12 @@ Applies strictly to **live UDP streaming** (autonomous playlists are uploaded ov
 | Method | Endpoint | Notes |
 | :--- | :--- | :--- |
 | **Read-only (info)** | | |
-| `GET` | `/api/v1/capabilities` | **Read-only invariants:** board model, logical canvas (`width`, `height`, `max_leds`), physical topology (`num_channels`, `strips` summary with generic `output`/`leds`/`direction`, `scan`, `wiring`, `origin`), optional `transport_params` (e.g. `spi_hz`/`bit_0`/`bit_1`/`reset_bytes` on `rpi5-ws28xx`), `color_order`, `max_brightness`, `wire_time_us`, `max_fps`, `has_power_relay`, `maintenance_mode_supported`, `start_in_maintenance`, supported `pixel_formats`, `patterns`, `loss_policies`, `max_sse_clients`, `playback_supported`, `playback_kinds` (`["procedural", "raw_clips"]`), `storage_backend`, `max_playlist_bytes`, `security`, `firmware_version`. |
+| `GET` | `/api/v1/capabilities` | **Read-only invariants:** board model, `controller_name`, `enabled_features` (declarative feature map driving `501` gating below), logical canvas (`width`, `height`, `max_leds`), physical topology (`num_channels`, `strips` summary with generic `output`/`leds`/`direction`, `scan`, `wiring`, `origin`), optional `transport_params` (e.g. `spi_hz`/`bit_0`/`bit_1`/`reset_bytes` on `rpi5-ws28xx`), `color_order`, `max_brightness`, `wire_time_us`, `max_fps`, `has_power_relay`, `maintenance_mode_supported`, `start_in_maintenance`, supported `pixel_formats`, `patterns` *(flat list in v2; extensible in v3 with per-pattern `params` schema)*, `loss_policies`, `max_sse_clients`, `playback_supported`, `playback_kinds` (`["procedural", "raw_clips"]`), `storage_backend`, `max_playlist_bytes`, `security`, `firmware_version`. |
 | `GET` | `/api/v1/state` | `mode` (`maintenance \| idle \| streaming \| self-test \| playback`), `output_enabled`, active lease summary, active playlist/clip info, `uptime_secs`, and full telemetry snapshot. |
 | `GET` | `/api/v1/config` | Currently active runtime session config. |
 | `GET` | `/api/v1/session` | Query whether a writer session is active (`{ active, session_id, client_name, expires_in_secs }` — **never** exposes the UDP AEAD key). |
+| `GET` | `/api/v1/playlists` | List built-in and uploaded playlists/clips (`id`, `name`, `kind: "procedural" \| "raw_clip"`, `source: "builtin" \| "uploaded"`, `bytes`, `duration_secs` / `frame_count`), plus `bytes_used` and `max_playlist_bytes`. *(v3 reserves `kind: "dsl"`.)* |
+| `GET` | `/api/v1/playlists/:id` | Inspect metadata and step definition (for procedural playlists) or clip summary (for raw clips) of a single playlist (`404` if unknown). |
 | `GET` | `/api/v1/telemetry` | **SSE stream** pushing client stream-health & backpressure telemetry every `500 ms` + immediate alert on overrun / loss / underrun (**no auth-failure events**). Capped at `max_sse_clients` (default `2`, returns `503` when full). |
 | `GET` | `/api/v1/openapi.json` | Download generated **OpenAPI 3.1 JSON** specification (from `utoipa` types — never drifts; usable for client codegen / Postman / Insomnia). |
 | `GET` | `/docs` *(optional feature `swagger-ui`)* | Interactive **Swagger UI** browsing `/api/v1/openapi.json` (opt-in feature to keep offline/minimal builds lean). |
@@ -216,7 +218,6 @@ Applies strictly to **live UDP streaming** (autonomous playlists are uploaded ov
 | `POST` | `/api/v1/session` | Acquire exclusive writer lease (`{ client_name }`). Returns **`409 Conflict`** (with active `session_id` / `client_name`) if a session already exists — no implicit takeover. On success, returns `{ session_id, expires_in_secs, ddp_security, session_key_b64, nonce_prefix_b64 }`. |
 | `DELETE` | `/api/v1/session` | Release **your own** active lease and revoke its UDP key (`X-Session-Id` must match active session; `403`/`409` on mismatch, `404` if none). |
 | `PUT` | `/api/v1/config` | Negotiate session params only (`X-Session-Id` required): `target_fps`, `brightness`, `buffer_depth`, `loss_policy`, `pixel_format` (`rgb24` \| `hsv24`), `idle_timeout_secs`, `idle_action` (`"blank"` \| `"hold-then-blank"`), `idle_hold_secs` (physical mapping & hardware timing are **read-only controller invariants**). Returns `200` with active config or `422` with structured validation errors. |
-| `GET` | `/api/v1/playlists` | List stored playlists/clips, `bytes_used`, and `max_playlist_bytes`. |
 | `POST` | `/api/v1/playlists` | Upload procedural step playlist (JSON, same schema as `[[sequence.steps]]`) or pre-rendered frame clip (`RGB24`/`HSV24`). Returns `201` with ID + remaining budget, or `413` if exceeding `max_playlist_bytes`. |
 | `DELETE` | `/api/v1/playlists/:id` | Delete a stored playlist/clip and reclaim memory. |
 | `POST` | `/api/v1/playback/start` | Start autonomous playback (`{ playlist_id, order: "sequential" \| "shuffle", loop_mode: "once" \| N \| "inf", brightness }`); client may disconnect after ACK. Returns **`423 Locked`** while in `maintenance` mode. |
@@ -225,10 +226,39 @@ Applies strictly to **live UDP streaming** (autonomous playlists are uploaded ov
 | `DELETE` | `/api/v1/admin/session/:id` | Forcibly terminate the active session by ID and immediately revoke its UDP session key (query ID via `GET /api/v1/session`). |
 | `POST` | `/api/v1/admin/reset` | Clear queue, cancel self-test, revoke active session, restore local defaults, and blank output. |
 | `POST` | `/api/v1/admin/clear` | Immediately blank all LEDs (`Rgb::BLACK`). |
-| `POST` | `/api/v1/admin/self-test` | Run built-in pattern locally (`{ pattern, duration_secs, brightness }`); returns **`423 Locked`** while in `maintenance` mode. |
+| `POST` | `/api/v1/admin/self-test` | Run a compiled-in pattern or built-in/stored sequence locally (`{ pattern \| playlist_id, duration_secs, brightness, params? }`, where optional `params` defaults to `{}` in v2 and carries pattern-specific overrides in v3); returns **`423 Locked`** while in `maintenance` mode. |
 | `GET` | `/api/v1/admin/maintenance` | Query hardware output interlock state (`{ maintenance, output_enabled, start_in_maintenance }`). |
 | `POST` | `/api/v1/admin/maintenance/enable` | Isolate renderer from physical outputs (stops all SPI DMA writes; optional `{ blank_first: true }` when transitioning from active output; trips relay if `has_power_relay`). |
 | `POST` | `/api/v1/admin/maintenance/disable` | Explicitly **unblock** physical SPI outputs so frames can reach the LEDs (emits prominent `warn` audit log). |
+
+### Capability-Gated Endpoints (`501 Not Implemented`)
+
+Not every controller supports the full API surface (e.g., an ESP32 node may disable Prometheus `/metrics`, SSE `/api/v1/telemetry`, or raw clip playlists to save heap/sockets). Rather than returning `404` or scattering `if !supported` checks across handlers, routes are **declaratively bound to controller capabilities** via a single route-to-feature map / middleware guard:
+
+| Feature ID | Bound Route(s) | Driven By |
+| :--- | :--- | :--- |
+| `prometheus_metrics` | `GET /metrics` | `[observability].prometheus_enabled` *(when `false`, internal `:9100` listener may be omitted to save a socket; hitting `/metrics` on the main API returns `501`)* |
+| `sse_telemetry` | `GET /api/v1/telemetry` | `max_sse_clients > 0` |
+| `swagger_ui` | `GET /docs` | Compile-time `swagger-ui` feature + config |
+| `playback` | `/api/v1/playlists*`, `/api/v1/playback/*` | `playback_supported` |
+| `raw_clips` | `POST /api/v1/playlists` (`kind = "raw_clip"`) | `"raw_clips"` in `playback_kinds` *(payload check uses same helper)* |
+| `maintenance_mode` | `/api/v1/admin/maintenance/*` | `maintenance_mode_supported` *(cannot be disabled if `start_in_maintenance = true`)* |
+| `self_test` | `POST /api/v1/admin/self-test` | Optional per-controller override |
+
+When a disabled route is called, the guard short-circuits with HTTP **`501 Not Implemented`** (distinct from `404` unknown route, `423 Locked` maintenance interlock, and `503` transient capacity limit):
+
+```json
+{
+  "error": "not_implemented",
+  "feature": "prometheus_metrics",
+  "controller": "esp32-gledopto-4d",
+  "message": "Not implemented for esp32-gledopto-4d controller (prometheus_metrics disabled)"
+}
+```
+
+- **Up-front discovery:** `GET /api/v1/capabilities` exposes the same `enabled_features` map so clients know what is available before calling optional endpoints (and can still handle `501` uniformly).
+- **Single declarative config:** Effective feature state derives from hardware capabilities + config (`[server.features]` optional overrides), never weakening mandated security or maintenance interlocks.
+- **Same contract on ESP32:** The `esp-idf-svc` adapter reuses the same mapping so unsupported routes emit uniform `501` stubs without compiling heavy handler code.
 
 ### Telemetry Snapshot Fields
 
@@ -242,7 +272,7 @@ Applies strictly to **live UDP streaming** (autonomous playlists are uploaded ov
 
 Two playlist kinds share a pluggable `PlaylistStore` trait (initial implementation: **in-memory only**; disk spillover / compression deferred):
 
-1. **Procedural step playlists** (built-in patterns + `duration`/`repeat`/`delay`/`fill`): **`< 1 KB`** in RAM regardless of run time — fits even on constrained controllers (ESP32).
+1. **Procedural step playlists** (JSON step sequences over compiled-in Phase 1 Rust pattern generators in `src/filler/` + `src/sequencer.rs` — `duration`/`repeat`/`delay`/`fill`): **`< 1 KB`** in RAM regardless of run time, deterministic `50 Hz` cost, zero interpreter overhead — fits even on constrained controllers (ESP32). *(A runtime-interpreted declarative pattern DSL is deferred to v3 as a third additive `kind = "dsl"` behind the same `PlaylistStore`.)*
 2. **Pre-rendered raw frame clips** (`RGB24` / `HSV24` = `3 bytes/pixel`, uncompressed @ `50 Hz`):
 
 | Matrix Size | Frame Size (`RGB24`) | Per Second (`50 FPS`) | Per Minute (`3,000` frames) | Per 10 Min | Safe In-Memory Capacity (`3 GB` on 4 GB / `7 GB` on 8 GB RPi 5) |
@@ -270,7 +300,7 @@ The Phase 2 protocol and modular split are deliberately parameterized so future 
 | **Flash** | 4–8 MB SPI Flash (~1.5–1.9 MB OTA app slot on 4 MB) | Do **not** pull `tokio`/`axum`/`rustls`/`tracing-subscriber` into the shared core; ESP32 uses a thin `esp-idf-svc` adapter (`std` works there) speaking the same API contract. |
 | **Networking** | RJ45 Ethernet + 2.4 GHz Wi-Fi | Hardwired Ethernet gives near-zero UDP loss for DDP `4048`. Use `control_security = "plain"` + `ddp_security = "plain"` on an isolated VLAN / WireGuard (since `plain` + `aead` is illegal — key must never cross plain HTTP). If `mbedtls` fits heap, `mtls` + `aead` works too (`ChaCha20-Poly1305` itself takes only ~`100–250 µs`/frame, `< 1.5%` of `20 ms`). |
 | **Outputs & Power** | 4 digital channels (`GPIO 16, 12, 4, 2`), 15 A max / 20 A fuse, onboard power relay | Matches 4-channel `[[hardware.strips]]` using generic `output` names (e.g., `"gpio16"` instead of Linux `"/dev/spidev0.0"`). `max_brightness` protects the 15 A budget; `clear` / `idle_action = "blank"` can optionally trip the relay (`has_power_relay: true`). Note `GPIO 2` and `GPIO 12` are ESP32 strapping pins (buffered on the PCB). |
-| **Observability** | Tight heap/sockets | Cap SSE at `max_sse_clients = 1–2`. Keep `prometheus_enabled` optional and **OTLP push opt-in** (typically disabled on classic ESP32; let an off-box OTEL Collector scrape/ingest instead). |
+| **Observability** | Tight heap/sockets | Cap SSE at `max_sse_clients = 1–2` (or `0` to return `501`). Keep `prometheus_enabled` optional (`false` → `501` on `/metrics`) and **OTLP push opt-in** (typically disabled on classic ESP32; let an off-box OTEL Collector scrape/ingest instead). |
 | **Playback** | Limited free SRAM | Advertise `playback_kinds = ["procedural"]` (`< 1 KB` playlists) with `max_playlist_bytes = 0` (or `~32–64 KiB` for tiny clips). |
 
 > **Stock WLED Bonus:** Out of the box, the `GL-C-618WL` ships with **WLED**, which already speaks plain **DDP (`UDP 4048`)** — so our Phase 2 client (`ddp_security = "plain"`) can drive a stock Elite 4D-EXMU immediately before writing any custom Rust ESP32 firmware.
@@ -287,7 +317,7 @@ The Phase 2 protocol and modular split are deliberately parameterized so future 
 - `src/remote/mod.rs` — `FrameSource` trait + module exports (`#[cfg(feature = "remote")]`).
 - `src/remote/ddp.rs` — `DdpAssembler` (byte-coverage + seq gap tracking) + AEAD unwrap + async UDP `DdpReceiver`.
 - `src/remote/telemetry.rs` — unified `TelemetryHub` (counters/gauges/render-time histogram) + `tracing` subscriber setup (stdout/journald JSON or text) fanning out to SSE (no auth-failure events), `GET /api/v1/state`, Prometheus `/metrics`, and optional OTLP/HTTP push exporter for **metrics + logs**.
-- `src/remote/api.rs` — `axum` + `rustls` mTLS REST/SSE/metrics router (`serde_json` + `utoipa` `ApiDoc` isolated here; optional `utoipa-swagger-ui` mount at `/docs` under `swagger-ui` feature).
+- `src/remote/api.rs` — `axum` + `rustls` mTLS REST/SSE/metrics router (`serde_json` + `utoipa` `ApiDoc` isolated here; declarative route-to-feature `501 Not Implemented` middleware guard; optional `utoipa-swagger-ui` mount at `/docs` under `swagger-ui` feature).
 - `src/remote/playlist.rs` — `PlaylistStore` trait + initial `InMemoryPlaylistStore` (procedural playlists + raw `RGB24`/`HSV24` frame clips, `max_playlist_bytes` accounting, `sequential` / `shuffle` playback selector).
 - `src/remote/server.rs` — `RemoteServer` orchestrating DDP receiver, HTTPS/mTLS task, render loop, watchdog, self-test, autonomous `playback`, and graceful `Ctrl+C` blanking.
 - `src/remote/client.rs` — `RemoteClientRenderer` implementing existing `FrameRenderer` trait (mTLS negotiation, DDP/AEAD TX, background SSE telemetry listener).
@@ -295,7 +325,7 @@ The Phase 2 protocol and modular split are deliberately parameterized so future 
 
 ### Modified Files
 - [`Cargo.toml`](../Cargo.toml) — add optional `remote` feature (`tokio`, `axum`, `serde_json`, `utoipa`, `rustls`, `tokio-rustls`, `rustls-pemfile`, `hyper`, `hyper-util`, `chacha20poly1305`, `getrandom`, `tracing`, `tracing-subscriber` — all pure Rust, zero OpenSSL); optional `swagger-ui` feature (`utoipa-swagger-ui`) for interactive `/docs` (check vendored vs build-time download for offline/musl builds); optional `otel` feature for direct OTLP/HTTP metrics + logs export.
-- [`src/config.rs`](../src/config.rs) & [`rustyled.example.toml`](../rustyled.example.toml) — add optional `[[hardware.strips]]` (`output` — e.g. `"/dev/spidev0.0"` on RPi 5 or `"gpio16"` on ESP32, `leds`, `direction = "direct" | "reverse"`, falling back to uniform `spi_devices` + `leds_per_channel` + `wiring`), `[server]` (`http_bind`, `control_security = "mtls" | "plain"`, `api_token` optional, `ddp_bind`, `ddp_security = "aead" | "plain"`, `tls_cert`, `tls_key`, `client_ca`, `start_in_maintenance = true` on `rpi5-ws28xx` / `false` on `sim`, `max_brightness`, `buffer_depth`, `loss_policy`, `max_sse_clients = 2`, `max_playlist_bytes = 536870912`, `idle_timeout_secs`, `idle_action = "blank" | "hold-then-blank"`, `idle_hold_secs = 10.0`), `[observability]` (`prometheus_enabled = true`, `metrics_bind = "127.0.0.1:9100"`, `log_level`, `log_format` = `"text" | "json"`, `otlp_enabled = false`, `otlp_endpoint`, `otlp_interval_secs`, `service_name`), and `[client]` (`control_security`, `ddp_security`, `tls_cert`, `tls_key`, `server_ca`, `allow_insecure`).
+- [`src/config.rs`](../src/config.rs) & [`rustyled.example.toml`](../rustyled.example.toml) — add optional `[[hardware.strips]]` (`output` — e.g. `"/dev/spidev0.0"` on RPi 5 or `"gpio16"` on ESP32, `leds`, `direction = "direct" | "reverse"`, falling back to uniform `spi_devices` + `leds_per_channel` + `wiring`), `[server]` (`controller_name`, `http_bind`, `control_security = "mtls" | "plain"`, `api_token` optional, `ddp_bind`, `ddp_security = "aead" | "plain"`, `tls_cert`, `tls_key`, `client_ca`, `start_in_maintenance = true` on `rpi5-ws28xx` / `false` on `sim`, `max_brightness`, `buffer_depth`, `loss_policy`, `max_sse_clients = 2`, `max_playlist_bytes = 536870912`, `idle_timeout_secs`, `idle_action = "blank" | "hold-then-blank"`, `idle_hold_secs = 10.0`, optional `[server.features]` capability-gate overrides), `[observability]` (`prometheus_enabled = true`, `metrics_bind = "127.0.0.1:9100"`, `log_level`, `log_format` = `"text" | "json"`, `otlp_enabled = false`, `otlp_endpoint`, `otlp_interval_secs`, `service_name`), and `[client]` (`control_security`, `ddp_security`, `tls_cert`, `tls_key`, `server_ca`, `allow_insecure`).
 - [`src/main.rs`](../src/main.rs) & [`src/lib.rs`](../src/lib.rs) — add `--serve`, `--remote <HOST[:PORT]>`, `--ddp-port`, `--http-bind`, `--loss-policy`, `--pixel-format`, `--max-brightness`.
 - [`.gitignore`](../.gitignore) — ignore `certs/`, `*.key`, `*.pem`.
 - [`Makefile`](../Makefile) & [`.zed/tasks.json`](../.zed/tasks.json) — add `rpi5-server`, `sim-server`, extend `check`.
@@ -311,8 +341,10 @@ The Phase 2 protocol and modular split are deliberately parameterized so future 
 4. **Cert rotation / self-signed workflow:** Confirm `scripts/gen-certs.sh` with a single private CA + per-device leaf certs (`server.crt`, `client.crt`) fits your home/bench setup.
 5. **Re-entrant `PUT /api/v1/config`:** Decide whether changing `target_fps`, `buffer_depth`, or `pixel_format` mid-stream clears the queue & resets `frame_seq` atomically (recommended).
 6. **Observability backend scope for Phase 2:** `/metrics` is locked in on a **separate internal scrape port** (default `127.0.0.1:9100`, configurable via `[observability].metrics_bind`). Still confirm whether to ship **Prometheus `/metrics` + structured `tracing` JSON logs** first (scraped/shipped via OTEL Collector or Alloy → Grafana / Prometheus / Loki, zero extra heavy deps) and add direct **OTLP/HTTP push (metrics + logs)** as an optional `otel` feature, or include direct OTLP day one.
-7. **Future roadmap (post-Phase 2):**
-   - `DDP+FEC` (XOR / Reed-Solomon) extension behind `FrameSource`.
+7. **Future roadmap (post-Phase 2 / v3):**
+   - `DDP+FEC` (`RS(k, m)` / XOR) extension behind `FrameSource`.
+   - **Declarative pattern DSL** (`playback_kinds` additive `"dsl"`): safe, non-Turing-complete timeline/keyframe schema (or compact bytecode compiled on `POST`) with bounded per-frame ops and zero heap alloc in the render loop — lets clients upload custom procedural animations (`< 10 KB`) without recompiling firmware or spending raw-clip RAM (design TBD later).
+   - **Parameterized self-test & pattern discovery:** advertise per-pattern parameter schemas in `GET /api/v1/capabilities` so clients can discover and pass validated `params` to `POST /api/v1/admin/self-test` (and procedural playlists) without hard-coding options.
    - Pixel interpolation for missed sequences.
    - Optional gRPC (`tonic`) facade or binary WebSocket `/stream` over mTLS TCP.
    - Promote [`docs/TODO-simulator.md`](TODO-simulator.md) into permanent `docs/` architecture documentation.
