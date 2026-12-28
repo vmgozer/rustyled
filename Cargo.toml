@@ -8,6 +8,25 @@ license = "MIT OR Apache-2.0"
 default = ["sim"]
 sim = ["dep:winit", "dep:softbuffer"]
 rpi5-ws28xx = ["dep:spidev"]
+remote = [
+    "dep:tokio",
+    "dep:axum",
+    "dep:serde_json",
+    "dep:utoipa",
+    "dep:rustls",
+    "dep:rustls-rustcrypto",
+    "dep:rustls-pki-types",
+    "dep:tokio-rustls",
+    "dep:hyper",
+    "dep:hyper-util",
+    "dep:http-body-util",
+    "dep:chacha20poly1305",
+    "dep:getrandom",
+    "dep:base64",
+    "dep:tracing",
+    "dep:tracing-subscriber",
+    "dep:futures-core",
+]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -25,6 +44,51 @@ softbuffer = { version = "0.4", optional = true, default-features = false, featu
     "wayland",
     "wayland-dlopen",
 ] }
+tokio = { version = "1", optional = true, features = [
+    "rt-multi-thread",
+    "macros",
+    "net",
+    "time",
+    "sync",
+    "signal",
+    "io-util",
+] }
+axum = { version = "0.8", optional = true, default-features = false, features = [
+    "json",
+    "tokio",
+    "http1",
+    "query",
+    "matched-path",
+] }
+serde_json = { version = "1", optional = true }
+utoipa = { version = "5", optional = true }
+rustls = { version = "0.23", optional = true, default-features = false, features = [
+    "std",
+    "logging",
+] }
+rustls-rustcrypto = { version = "0.0.2-alpha", optional = true, default-features = false, features = [
+    "std",
+    "zeroize",
+] }
+rustls-pki-types = { version = "1.9", optional = true, features = ["std"] }
+tokio-rustls = { version = "0.26", optional = true, default-features = false, features = [
+    "logging",
+] }
+hyper = { version = "1", optional = true, features = ["server", "client", "http1"] }
+hyper-util = { version = "0.1", optional = true, features = ["tokio", "server", "http1", "service"] }
+http-body-util = { version = "0.1", optional = true }
+chacha20poly1305 = { version = "0.10", optional = true }
+getrandom = { version = "0.2", optional = true }
+base64 = { version = "0.22", optional = true }
+tracing = { version = "0.1", optional = true }
+tracing-subscriber = { version = "0.3", optional = true, default-features = false, features = [
+    "fmt",
+    "json",
+    "env-filter",
+    "ansi",
+    "std",
+] }
+futures-core = { version = "0.3", optional = true }
 
 [profile.release]
 opt-level = 3

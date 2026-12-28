@@ -135,6 +135,49 @@ impl fmt::Display for Origin {
     }
 }
 
+/// Physical LED direction along a single strip channel.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StripDirection {
+    /// Physical LED 0 maps to the first logical index in this strip's span.
+    #[default]
+    Direct,
+    /// Physical LED 0 maps to the last logical index in this strip's span (reversed strip).
+    Reverse,
+}
+
+impl StripDirection {
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s.to_ascii_lowercase().as_str() {
+            "direct" | "forward" | "normal" => Ok(Self::Direct),
+            "reverse" | "reversed" | "rev" => Ok(Self::Reverse),
+            other => Err(format!(
+                "invalid strip direction '{other}' (expected: direct | reverse)"
+            )),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Direct => "direct",
+            Self::Reverse => "reverse",
+        }
+    }
+}
+
+impl fmt::Display for StripDirection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Optional per-strip physical specification (controller-owned topology).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StripSpec {
+    pub output: String,
+    pub leds: usize,
+    pub direction: StripDirection,
+}
+
 /// Logical matrix dimensions, physical strip layout, wiring rules, and frame rate.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MatrixConfig {
@@ -144,8 +187,10 @@ pub struct MatrixConfig {
     pub height: usize,
     /// Number of physical output channels (1..=4 on RPi 5 quad-SPI).
     pub num_channels: usize,
-    /// Number of physical LEDs connected to each channel.
+    /// Number of physical LEDs connected to each channel (uniform fallback).
     pub leds_per_channel: usize,
+    /// Optional explicit per-strip definitions (overrides uniform `num_channels`/`leds_per_channel`).
+    pub strips: Vec<StripSpec>,
     /// Primary strip scan direction.
     pub scan: ScanDirection,
     /// Progressive vs serpentine (zigzag) folding order.
@@ -163,6 +208,7 @@ impl Default for MatrixConfig {
             height: 4,
             num_channels: 4,
             leds_per_channel: 144,
+            strips: Vec::new(),
             scan: ScanDirection::Horizontal,
             wiring: WiringOrder::Progressive,
             origin: Origin::TopLeft,
@@ -178,10 +224,34 @@ impl MatrixConfig {
         self.width * self.height
     }
 
-    /// Total physical LEDs across all channels (`num_channels * leds_per_channel`).
+    /// Effective number of physical output channels.
+    #[inline]
+    pub fn effective_num_channels(&self) -> usize {
+        if self.strips.is_empty() {
+            self.num_channels
+        } else {
+            self.strips.len()
+        }
+    }
+
+    /// Number of physical LEDs attached to channel `ch_idx`.
+    #[inline]
+    pub fn channel_leds(&self, ch_idx: usize) -> usize {
+        if self.strips.is_empty() {
+            self.leds_per_channel
+        } else {
+            self.strips.get(ch_idx).map(|s| s.leds).unwrap_or(0)
+        }
+    }
+
+    /// Total physical LEDs across all channels.
     #[inline]
     pub fn physical_leds(&self) -> usize {
-        self.num_channels * self.leds_per_channel
+        if self.strips.is_empty() {
+            self.num_channels * self.leds_per_channel
+        } else {
+            self.strips.iter().map(|s| s.leds).sum()
+        }
     }
 
     /// Validates non-zero dimensions and FPS; checks physical capacity when `require_physical` is true.
@@ -192,17 +262,26 @@ impl MatrixConfig {
         if self.target_fps == 0 {
             return Err("target FPS must be > 0".into());
         }
-        if self.num_channels == 0 || self.leds_per_channel == 0 {
-            return Err("num_channels and leds_per_channel must both be > 0".into());
+        if self.strips.is_empty() {
+            if self.num_channels == 0 || self.leds_per_channel == 0 {
+                return Err("num_channels and leds_per_channel must both be > 0".into());
+            }
+        } else {
+            for (i, s) in self.strips.iter().enumerate() {
+                if s.output.is_empty() {
+                    return Err(format!("strips[{i}].output must not be empty"));
+                }
+                if s.leds == 0 {
+                    return Err(format!("strips[{i}].leds must be > 0"));
+                }
+            }
         }
         if require_physical && self.logical_pixels() > self.physical_leds() {
             return Err(format!(
-                "logical matrix ({}x{} = {} px) exceeds physical LEDs ({}x{} = {})",
+                "logical matrix ({}x{} = {} px) exceeds physical LEDs ({})",
                 self.width,
                 self.height,
                 self.logical_pixels(),
-                self.num_channels,
-                self.leds_per_channel,
                 self.physical_leds()
             ));
         }
@@ -263,6 +342,19 @@ impl FrameBuffer {
         &self.pixels
     }
 
+    /// Copies a flat row-major RGB slice into this framebuffer, scaling by `brightness`.
+    /// Any remaining trailing pixels are cleared to black.
+    #[inline]
+    pub fn copy_scaled_from(&mut self, src: &[Rgb], brightness: u8) {
+        let len = self.pixels.len().min(src.len());
+        for (dst, &px) in self.pixels[..len].iter_mut().zip(&src[..len]) {
+            *dst = px.scale(brightness);
+        }
+        if len < self.pixels.len() {
+            self.pixels[len..].fill(Rgb::BLACK);
+        }
+    }
+
     #[inline]
     pub fn iter_rows(&self) -> impl Iterator<Item = &[Rgb]> {
         self.pixels.chunks_exact(self.width)
@@ -273,13 +365,16 @@ impl FrameBuffer {
 /// and logical matrix coordinates `(x, y)`.
 ///
 /// Supports arbitrary fractional strip folding (e.g., folding a 144-LED strip
-/// into `48 × 3` or four 500-LED strips into `50 × 40`).
+/// into `48 × 3` or four 500-LED strips into `50 × 40`), as well as optional
+/// per-strip lengths and `direct`/`reverse` wiring directions.
 #[derive(Clone, Debug)]
 pub struct MatrixMapper {
     width: usize,
     height: usize,
     num_channels: usize,
     leds_per_channel: usize,
+    /// Optional per-strip metadata: `(global_start, leds, direction)`.
+    strip_layout: Vec<(usize, usize, StripDirection)>,
     scan: ScanDirection,
     wiring: WiringOrder,
     origin: Origin,
@@ -287,11 +382,21 @@ pub struct MatrixMapper {
 
 impl MatrixMapper {
     pub fn from_config(config: &MatrixConfig) -> Self {
+        let mut strip_layout = Vec::new();
+        if !config.strips.is_empty() {
+            let mut offset = 0usize;
+            strip_layout.reserve(config.strips.len());
+            for s in &config.strips {
+                strip_layout.push((offset, s.leds, s.direction));
+                offset += s.leds;
+            }
+        }
         Self {
             width: config.width,
             height: config.height,
-            num_channels: config.num_channels,
+            num_channels: config.effective_num_channels(),
             leds_per_channel: config.leds_per_channel,
+            strip_layout,
             scan: config.scan,
             wiring: config.wiring,
             origin: config.origin,
@@ -356,10 +461,22 @@ impl MatrixMapper {
     /// Returns `None` if the LED lies beyond the logical matrix dimensions.
     #[inline]
     pub fn strip_to_xy(&self, ch_idx: usize, led_idx: usize) -> Option<(usize, usize)> {
-        if ch_idx >= self.num_channels || led_idx >= self.leds_per_channel {
-            return None;
-        }
-        let global_idx = ch_idx * self.leds_per_channel + led_idx;
+        let global_idx = if self.strip_layout.is_empty() {
+            if ch_idx >= self.num_channels || led_idx >= self.leds_per_channel {
+                return None;
+            }
+            ch_idx * self.leds_per_channel + led_idx
+        } else {
+            let &(start, leds, dir) = self.strip_layout.get(ch_idx)?;
+            if led_idx >= leds {
+                return None;
+            }
+            let logical_led = match dir {
+                StripDirection::Direct => led_idx,
+                StripDirection::Reverse => leds - 1 - led_idx,
+            };
+            start + logical_led
+        };
         self.global_to_xy(global_idx)
     }
 
@@ -399,12 +516,26 @@ impl MatrixMapper {
             }
         };
 
-        let ch_idx = global_idx / self.leds_per_channel;
-        let led_idx = global_idx % self.leds_per_channel;
-        if ch_idx >= self.num_channels {
-            return None;
+        if self.strip_layout.is_empty() {
+            let ch_idx = global_idx / self.leds_per_channel;
+            let led_idx = global_idx % self.leds_per_channel;
+            if ch_idx >= self.num_channels {
+                return None;
+            }
+            Some((ch_idx, led_idx))
+        } else {
+            for (ch_idx, &(start, leds, dir)) in self.strip_layout.iter().enumerate() {
+                if global_idx >= start && global_idx < start + leds {
+                    let offset = global_idx - start;
+                    let led_idx = match dir {
+                        StripDirection::Direct => offset,
+                        StripDirection::Reverse => leds - 1 - offset,
+                    };
+                    return Some((ch_idx, led_idx));
+                }
+            }
+            None
         }
-        Some((ch_idx, led_idx))
     }
 }
 
@@ -434,6 +565,7 @@ mod tests {
             wiring: WiringOrder::Serpentine,
             origin: Origin::TopLeft,
             target_fps: 50,
+            ..MatrixConfig::default()
         };
         let mapper = MatrixMapper::from_config(&cfg);
 
@@ -465,6 +597,7 @@ mod tests {
             wiring: WiringOrder::Serpentine,
             origin: Origin::TopLeft,
             target_fps: 50,
+            ..MatrixConfig::default()
         };
         assert!(cfg.validate(true).is_ok());
         let mapper = MatrixMapper::from_config(&cfg);
@@ -493,6 +626,7 @@ mod tests {
                         wiring,
                         origin,
                         target_fps: 50,
+                        ..MatrixConfig::default()
                     };
                     let mapper = MatrixMapper::from_config(&cfg);
                     for ch in 0..2 {
@@ -537,5 +671,46 @@ mod tests {
         assert_eq!(Rgb::new(200, 100, 0).scale(128), Rgb::new(100, 50, 0));
         fb.clear(Rgb::BLACK);
         assert_eq!(fb.get(3, 1), Rgb::BLACK);
+    }
+
+    #[test]
+    fn per_strip_heterogeneous_lengths_and_reverse_direction() {
+        let cfg = MatrixConfig {
+            width: 6,
+            height: 2,
+            strips: vec![
+                StripSpec {
+                    output: "/dev/spidev0.0".into(),
+                    leds: 4,
+                    direction: StripDirection::Direct,
+                },
+                StripSpec {
+                    output: "/dev/spidev1.0".into(),
+                    leds: 8,
+                    direction: StripDirection::Reverse,
+                },
+            ],
+            ..MatrixConfig::default()
+        };
+        assert!(cfg.validate(true).is_ok());
+        assert_eq!(cfg.effective_num_channels(), 2);
+        assert_eq!(cfg.physical_leds(), 12);
+        assert_eq!(cfg.channel_leds(0), 4);
+        assert_eq!(cfg.channel_leds(1), 8);
+
+        let mapper = MatrixMapper::from_config(&cfg);
+        assert_eq!(mapper.strip_to_xy(0, 0), Some((0, 0)));
+        assert_eq!(mapper.strip_to_xy(0, 3), Some((3, 0)));
+        // Strip 1 is reversed: physical led 0 -> global 11 -> (5, 1), led 7 -> global 4 -> (4, 0)
+        assert_eq!(mapper.strip_to_xy(1, 0), Some((5, 1)));
+        assert_eq!(mapper.strip_to_xy(1, 7), Some((4, 0)));
+        assert_eq!(mapper.strip_to_xy(1, 8), None);
+
+        for ch in 0..2 {
+            for led in 0..cfg.channel_leds(ch) {
+                let (x, y) = mapper.strip_to_xy(ch, led).unwrap();
+                assert_eq!(mapper.xy_to_strip(x, y), Some((ch, led)));
+            }
+        }
     }
 }

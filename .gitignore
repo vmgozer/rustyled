@@ -1,3 +1,7 @@
 /target
 Makefile.local
 rustyled.toml
+secrets/
+logs/
+*.key
+*.pem

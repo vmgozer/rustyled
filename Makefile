@@ -23,7 +23,9 @@ IS_RPI5     := $(findstring Raspberry Pi 5,$(RPI_MODEL))
 MODE        ?= $(if $(IS_RPI5),rpi5-ws28xx,sim)
 
 RPI5_FLAGS  := --no-default-features --features rpi5-ws28xx
+RPI5_SERVER_FLAGS := --no-default-features --features rpi5-ws28xx,remote
 SIM_FLAGS   :=
+SIM_SERVER_FLAGS := --features remote
 
 MUSL_RELEASE := target/$(TARGET_MUSL)/release/$(BIN_NAME)
 MUSL_DEBUG   := target/$(TARGET_MUSL)/debug/$(BIN_NAME)
@@ -31,7 +33,7 @@ GNU_RELEASE  := target/$(TARGET_GNU)/release/$(BIN_NAME)
 NATIVE_REL   := target/release/$(BIN_NAME)
 
 .DEFAULT_GOAL := help
-.PHONY: help info setup setup-gnu check test build sim sim-release rpi5 rpi5-debug rpi5-gnu deploy run clean
+.PHONY: help info setup setup-gnu check test build sim sim-release sim-server rpi5 rpi5-server rpi5-debug rpi5-gnu deploy run clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -53,11 +55,14 @@ setup-gnu: ## Install the ARM64 glibc Rust target (requires gcc-aarch64-linux-gn
 test: ## Run unit tests (no hardware or display needed)
 	cargo test --no-default-features
 
-check: ## Type-check host (sim + rpi5-ws28xx) and RPi 5 (musl rpi5-ws28xx)
+check: ## Type-check host (sim + rpi5-ws28xx + remote) and RPi 5 (musl)
 	cargo check $(SIM_FLAGS)
 	cargo check $(RPI5_FLAGS)
+	cargo check $(SIM_SERVER_FLAGS)
+	cargo check $(RPI5_SERVER_FLAGS)
 	cargo check --all-features
 	cargo check --target $(TARGET_MUSL) $(RPI5_FLAGS)
+	cargo check --target $(TARGET_MUSL) $(RPI5_SERVER_FLAGS)
 
 build: ## Build for detected MODE (native rpi5-ws28xx on Pi 5, sim on workstation)
 ifeq ($(MODE),rpi5-ws28xx)
@@ -72,8 +77,16 @@ sim: ## Run desktop LED matrix simulator (debug)
 sim-release: ## Run desktop LED matrix simulator (release)
 	cargo run --release $(SIM_FLAGS) -- $(ARGS)
 
+sim-server: ## Run desktop LED matrix simulator as Phase 2 remote server
+	cargo run $(SIM_SERVER_FLAGS) -- --serve $(ARGS)
+
 rpi5: ## Cross-compile static release binary for RPi 5 (aarch64-musl, cortex-a76)
 	cargo build --release --target $(TARGET_MUSL) $(RPI5_FLAGS)
+	@file $(MUSL_RELEASE) 2>/dev/null || true
+	@ls -lh $(MUSL_RELEASE)
+
+rpi5-server: ## Cross-compile static ARM64 remote server binary (rpi5-ws28xx + remote)
+	cargo build --release --target $(TARGET_MUSL) $(RPI5_SERVER_FLAGS)
 	@file $(MUSL_RELEASE) 2>/dev/null || true
 	@ls -lh $(MUSL_RELEASE)
 

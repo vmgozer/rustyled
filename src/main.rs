@@ -21,6 +21,13 @@ use std::time::{Duration, Instant};
 
 #[cfg(feature = "rpi5-ws28xx")]
 use rpi5_quad_spi_leds::config::ColorOrder;
+#[cfg(feature = "remote")]
+use rpi5_quad_spi_leds::protocol::{
+    compute_max_fps, compute_wire_time_us, ControlSecurity, DdpSecurity, IdleAction, LossPolicy,
+    PixelFormat, DEFAULT_DDP_PORT, DEFAULT_HTTP_PORT,
+};
+#[cfg(feature = "remote")]
+use rpi5_quad_spi_leds::remote::{RemoteClientConfig, RemoteServerConfig, TransportParams};
 
 #[derive(Debug, Default)]
 struct CliOverrides {
@@ -61,6 +68,32 @@ struct CliOverrides {
     reset_bytes: Option<usize>,
     #[cfg(feature = "rpi5-ws28xx")]
     color_order: Option<ColorOrder>,
+    #[cfg(feature = "remote")]
+    serve: bool,
+    #[cfg(feature = "remote")]
+    remote_target: Option<String>,
+    #[cfg(feature = "remote")]
+    http_bind: Option<String>,
+    #[cfg(feature = "remote")]
+    ddp_port: Option<u16>,
+    #[cfg(feature = "remote")]
+    loss_policy: Option<LossPolicy>,
+    #[cfg(feature = "remote")]
+    pixel_format: Option<PixelFormat>,
+    #[cfg(feature = "remote")]
+    max_brightness: Option<u8>,
+    #[cfg(feature = "remote")]
+    control_security: Option<ControlSecurity>,
+    #[cfg(feature = "remote")]
+    ddp_security: Option<DdpSecurity>,
+    #[cfg(feature = "remote")]
+    allow_insecure: bool,
+    #[cfg(feature = "remote")]
+    log_file: Option<PathBuf>,
+    #[cfg(feature = "remote")]
+    log_level: Option<String>,
+    #[cfg(feature = "remote")]
+    log_format: Option<String>,
 }
 
 struct ResolvedConfig {
@@ -75,6 +108,12 @@ struct ResolvedConfig {
     hardware: renderer::rpi5_ws28xx::Rpi5Ws28xxConfig,
     #[cfg(all(feature = "sim", feature = "rpi5-ws28xx"))]
     use_sim: bool,
+    #[cfg(feature = "remote")]
+    serve: bool,
+    #[cfg(feature = "remote")]
+    remote_client: Option<RemoteClientConfig>,
+    #[cfg(feature = "remote")]
+    remote_server: RemoteServerConfig,
     loaded_config: Option<PathBuf>,
 }
 
@@ -160,6 +199,21 @@ HARDWARE TIMING (feature: rpi5-ws28xx):
   --bit-1 <BYTE>           '1' bit waveform byte, dec or 0x.. (default: 0xFC)
   --reset-bytes <N>        Trailing 0x00 latch bytes (default: 250)
   --color-order <ORDER>    grb | rgb | brg | bgr | rbg | gbr (default: grb)
+
+REMOTE CONTROLLER (feature: remote):
+  --serve                  Run as Phase 2 remote LED controller daemon
+  --remote <HOST[:PORT]>   Stream frames to a remote controller (default port: 8443)
+  --http-bind <ADDR:PORT>  Control plane bind address (default: 0.0.0.0:8443)
+  --ddp-port <PORT>        DDP UDP port (default: 4048)
+  --loss-policy <POLICY>   apply-partial | drop-incomplete (default: apply-partial)
+  --pixel-format <FMT>     rgb24 (default: rgb24)
+  --max-brightness <0..=255> Controller safety cap (default: 48 on rpi5-ws28xx, 255 on sim)
+  --control-security <M>   mtls | plain (default: mtls)
+  --ddp-security <M>       aead | plain (default: aead)
+  --allow-insecure         Explicitly permit plain HTTP / plain DDP on client
+  --log-file <PATH>        Tee timestamped logs to PATH (append mode)
+  --log-level <LEVEL>      error | warn | info | debug | trace (default: info)
+  --log-format <FMT>       text | json (default: text)
 
   -h, --help               Show this help text"
     );
@@ -381,6 +435,162 @@ fn parse_args() -> Result<Option<CliOverrides>, String> {
                     return Err("this binary was built without the 'sim' feature".into());
                 }
             }
+            "--serve" => {
+                #[cfg(feature = "remote")]
+                {
+                    cli.serve = true;
+                }
+                #[cfg(not(feature = "remote"))]
+                {
+                    return Err("this binary was built without the 'remote' feature".into());
+                }
+            }
+            "--remote" => {
+                let val = next_val(&args, &mut i, flag)?;
+                #[cfg(feature = "remote")]
+                {
+                    cli.remote_target = Some(val.to_owned());
+                }
+                #[cfg(not(feature = "remote"))]
+                {
+                    let _ = val;
+                    return Err("this binary was built without the 'remote' feature".into());
+                }
+            }
+            "--http-bind" => {
+                let val = next_val(&args, &mut i, flag)?;
+                #[cfg(feature = "remote")]
+                {
+                    cli.http_bind = Some(val.to_owned());
+                }
+                #[cfg(not(feature = "remote"))]
+                {
+                    let _ = val;
+                    return Err("this binary was built without the 'remote' feature".into());
+                }
+            }
+            "--ddp-port" => {
+                let val: u16 = next_val(&args, &mut i, flag)?
+                    .parse()
+                    .map_err(|_| "ddp-port must be 1..=65535")?;
+                #[cfg(feature = "remote")]
+                {
+                    cli.ddp_port = Some(val);
+                }
+                #[cfg(not(feature = "remote"))]
+                {
+                    let _ = val;
+                    return Err("this binary was built without the 'remote' feature".into());
+                }
+            }
+            "--loss-policy" => {
+                let val = next_val(&args, &mut i, flag)?;
+                #[cfg(feature = "remote")]
+                {
+                    cli.loss_policy = Some(LossPolicy::parse(val)?);
+                }
+                #[cfg(not(feature = "remote"))]
+                {
+                    let _ = val;
+                    return Err("this binary was built without the 'remote' feature".into());
+                }
+            }
+            "--pixel-format" => {
+                let val = next_val(&args, &mut i, flag)?;
+                #[cfg(feature = "remote")]
+                {
+                    cli.pixel_format = Some(PixelFormat::parse(val)?);
+                }
+                #[cfg(not(feature = "remote"))]
+                {
+                    let _ = val;
+                    return Err("this binary was built without the 'remote' feature".into());
+                }
+            }
+            "--max-brightness" => {
+                let val: u8 = next_val(&args, &mut i, flag)?
+                    .parse()
+                    .map_err(|_| "max-brightness must be 0..=255")?;
+                #[cfg(feature = "remote")]
+                {
+                    cli.max_brightness = Some(val);
+                }
+                #[cfg(not(feature = "remote"))]
+                {
+                    let _ = val;
+                    return Err("this binary was built without the 'remote' feature".into());
+                }
+            }
+            "--control-security" => {
+                let val = next_val(&args, &mut i, flag)?;
+                #[cfg(feature = "remote")]
+                {
+                    cli.control_security = Some(ControlSecurity::parse(val)?);
+                }
+                #[cfg(not(feature = "remote"))]
+                {
+                    let _ = val;
+                    return Err("this binary was built without the 'remote' feature".into());
+                }
+            }
+            "--ddp-security" => {
+                let val = next_val(&args, &mut i, flag)?;
+                #[cfg(feature = "remote")]
+                {
+                    cli.ddp_security = Some(DdpSecurity::parse(val)?);
+                }
+                #[cfg(not(feature = "remote"))]
+                {
+                    let _ = val;
+                    return Err("this binary was built without the 'remote' feature".into());
+                }
+            }
+            "--allow-insecure" => {
+                #[cfg(feature = "remote")]
+                {
+                    cli.allow_insecure = true;
+                }
+                #[cfg(not(feature = "remote"))]
+                {
+                    return Err("this binary was built without the 'remote' feature".into());
+                }
+            }
+            "--log-file" => {
+                let val = next_val(&args, &mut i, flag)?;
+                #[cfg(feature = "remote")]
+                {
+                    cli.log_file = Some(PathBuf::from(val));
+                }
+                #[cfg(not(feature = "remote"))]
+                {
+                    let _ = val;
+                    return Err("this binary was built without the 'remote' feature".into());
+                }
+            }
+            "--log-level" => {
+                let val = next_val(&args, &mut i, flag)?;
+                #[cfg(feature = "remote")]
+                {
+                    cli.log_level = Some(val.to_owned());
+                }
+                #[cfg(not(feature = "remote"))]
+                {
+                    let _ = val;
+                    return Err("this binary was built without the 'remote' feature".into());
+                }
+            }
+            "--log-format" => {
+                let val = next_val(&args, &mut i, flag)?;
+                #[cfg(feature = "remote")]
+                {
+                    cli.log_format = Some(val.to_owned());
+                }
+                #[cfg(not(feature = "remote"))]
+                {
+                    let _ = val;
+                    return Err("this binary was built without the 'remote' feature".into());
+                }
+            }
             other => return Err(format!("unknown argument '{other}' (try --help)")),
         }
         i += 1;
@@ -549,6 +759,245 @@ fn resolve_config(cli: CliOverrides) -> Result<ResolvedConfig, String> {
         hw
     };
 
+    #[cfg(feature = "remote")]
+    let (remote_server, remote_client) = {
+        let is_hardware = cfg!(feature = "rpi5-ws28xx")
+            && !(cfg!(feature = "sim") && {
+                #[cfg(all(feature = "sim", feature = "rpi5-ws28xx"))]
+                {
+                    cli.use_sim
+                }
+                #[cfg(not(all(feature = "sim", feature = "rpi5-ws28xx")))]
+                {
+                    false
+                }
+            });
+
+        let (wire_time_us, max_fps, transport_params, color_order) = {
+            #[cfg(feature = "rpi5-ws28xx")]
+            {
+                if is_hardware {
+                    let max_leds = if matrix.strips.is_empty() {
+                        matrix.leds_per_channel
+                    } else {
+                        matrix.strips.iter().map(|s| s.leds).max().unwrap_or(0)
+                    };
+                    let wt = compute_wire_time_us(max_leds, hardware.reset_bytes, hardware.spi_hz);
+                    let mf = compute_max_fps(wt);
+                    let tp = TransportParams {
+                        spi_hz: hardware.spi_hz,
+                        bit_0: hardware.bit_0,
+                        bit_1: hardware.bit_1,
+                        reset_bytes: hardware.reset_bytes,
+                        color_order: hardware.color_order.to_string(),
+                    };
+                    (wt, mf, Some(tp), hardware.color_order.to_string())
+                } else {
+                    (0, 120, None, "rgb".to_owned())
+                }
+            }
+            #[cfg(not(feature = "rpi5-ws28xx"))]
+            {
+                let _ = compute_wire_time_us(0, 0, 1);
+                let _ = compute_max_fps(0);
+                (0, 120, None::<TransportParams>, "rgb".to_owned())
+            }
+        };
+
+        let default_max_b = if is_hardware {
+            #[cfg(feature = "rpi5-ws28xx")]
+            {
+                renderer::rpi5_ws28xx::DEFAULT_BRIGHTNESS
+            }
+            #[cfg(not(feature = "rpi5-ws28xx"))]
+            {
+                48
+            }
+        } else {
+            255
+        };
+
+        let mut srv =
+            RemoteServerConfig::default_for_backend(is_hardware, default_max_b, wire_time_us, max_fps);
+        srv.transport_params = transport_params;
+        srv.color_order = color_order;
+
+        let sc = &file_cfg.server;
+        if let Some(ref v) = sc.controller_name {
+            srv.controller_name = v.clone();
+        }
+        if let Some(ref v) = sc.http_bind {
+            srv.http_bind = v.clone();
+        }
+        if let Some(ref v) = sc.control_security {
+            srv.control_security = ControlSecurity::parse(v)?;
+        }
+        if let Some(ref v) = sc.api_token {
+            srv.api_token = Some(v.clone());
+        }
+        if let Some(ref v) = sc.ddp_bind {
+            srv.ddp_bind = v.clone();
+        }
+        if let Some(ref v) = sc.ddp_security {
+            srv.ddp_security = DdpSecurity::parse(v)?;
+        }
+        if let Some(ref v) = sc.tls_cert {
+            srv.tls_cert = Some(PathBuf::from(v));
+        }
+        if let Some(ref v) = sc.tls_key {
+            srv.tls_key = Some(PathBuf::from(v));
+        }
+        if let Some(ref v) = sc.client_ca {
+            srv.client_ca = Some(PathBuf::from(v));
+        }
+        if let Some(v) = sc.start_in_maintenance {
+            srv.start_in_maintenance = v;
+        }
+        if let Some(v) = sc.max_brightness {
+            srv.max_brightness = v;
+        }
+        if let Some(v) = sc.buffer_depth {
+            srv.buffer_depth = v.max(1);
+        }
+        if let Some(ref v) = sc.loss_policy {
+            srv.loss_policy = LossPolicy::parse(v)?;
+        }
+        if let Some(v) = sc.max_sse_clients {
+            srv.max_sse_clients = v;
+        }
+        if let Some(v) = sc.max_playlist_bytes {
+            srv.max_playlist_bytes = v;
+        }
+        if let Some(v) = sc.idle_timeout_secs {
+            srv.idle_timeout_secs = v;
+        }
+        if let Some(ref v) = sc.idle_action {
+            srv.idle_action = IdleAction::parse(v)?;
+        }
+        if let Some(v) = sc.idle_hold_secs {
+            srv.idle_hold_secs = v;
+        }
+        if let Some(v) = sc.lease_ttl_secs {
+            srv.lease_ttl_secs = v;
+        }
+        if let Some(v) = sc.stream_stall_timeout_secs {
+            srv.stream_stall_timeout_secs = v;
+        }
+
+        let ob = &file_cfg.observability;
+        if let Some(v) = ob.prometheus_enabled {
+            srv.prometheus_enabled = v;
+        }
+        if let Some(ref v) = ob.metrics_bind {
+            srv.metrics_bind = v.clone();
+        }
+        if let Some(ref v) = ob.log_level {
+            srv.log_level = v.clone();
+        }
+        if let Some(ref v) = ob.log_format {
+            srv.log_format = v.clone();
+        }
+        if let Some(ref v) = ob.log_file {
+            srv.log_file = Some(PathBuf::from(v));
+        }
+
+        let ft = &sc.features;
+        srv.features.prometheus_metrics = ft.prometheus_metrics.unwrap_or(srv.prometheus_enabled);
+        srv.features.sse_telemetry = ft.sse_telemetry.unwrap_or(srv.max_sse_clients > 0);
+        srv.features.playback = ft.playback.unwrap_or(true);
+        srv.features.raw_clips = ft.raw_clips.unwrap_or(srv.features.playback);
+        srv.features.maintenance_mode = ft.maintenance_mode.unwrap_or(true);
+        srv.features.self_test = ft.self_test.unwrap_or(true);
+
+        if let Some(ref v) = cli.http_bind {
+            srv.http_bind = v.clone();
+        }
+        if let Some(port) = cli.ddp_port {
+            srv.ddp_bind = format!("0.0.0.0:{port}");
+        }
+        if let Some(v) = cli.loss_policy {
+            srv.loss_policy = v;
+        }
+        if let Some(v) = cli.max_brightness {
+            srv.max_brightness = v;
+        }
+        if let Some(v) = cli.control_security {
+            srv.control_security = v;
+        }
+        if let Some(v) = cli.ddp_security {
+            srv.ddp_security = v;
+        }
+        if let Some(ref v) = cli.log_level {
+            srv.log_level = v.clone();
+        }
+        if let Some(ref v) = cli.log_format {
+            srv.log_format = v.clone();
+        }
+        if let Some(ref v) = cli.log_file {
+            srv.log_file = Some(v.clone());
+        }
+
+        let client_cfg = if let Some(ref target) = cli.remote_target {
+            let (host, http_port) = parse_host_port(target, DEFAULT_HTTP_PORT)?;
+            let fc = &file_cfg.client;
+            let ctrl_sec = cli
+                .control_security
+                .or(match fc.control_security {
+                    Some(ref s) => Some(ControlSecurity::parse(s)?),
+                    None => None,
+                })
+                .unwrap_or(ControlSecurity::Mtls);
+            let ddp_sec = cli
+                .ddp_security
+                .or(match fc.ddp_security {
+                    Some(ref s) => Some(DdpSecurity::parse(s)?),
+                    None => None,
+                })
+                .unwrap_or(DdpSecurity::Aead);
+            let client_b = cli
+                .brightness
+                .or(file_cfg.runtime.brightness)
+                .unwrap_or(48);
+            let _ = cli.pixel_format;
+            Some(RemoteClientConfig {
+                host,
+                http_port,
+                ddp_port: cli.ddp_port.unwrap_or(DEFAULT_DDP_PORT),
+                client_name: "rustyled-cli".into(),
+                control_security: ctrl_sec,
+                ddp_security: ddp_sec,
+                tls_cert: fc
+                    .tls_cert
+                    .as_ref()
+                    .map(PathBuf::from)
+                    .or_else(|| Some(PathBuf::from("secrets/client.crt"))),
+                tls_key: fc
+                    .tls_key
+                    .as_ref()
+                    .map(PathBuf::from)
+                    .or_else(|| Some(PathBuf::from("secrets/client.key"))),
+                server_ca: fc
+                    .server_ca
+                    .as_ref()
+                    .map(PathBuf::from)
+                    .or_else(|| Some(PathBuf::from("secrets/ca.crt"))),
+                api_token: sc.api_token.clone(),
+                allow_insecure: cli.allow_insecure || fc.allow_insecure.unwrap_or(false),
+                target_fps: matrix.target_fps,
+                brightness: client_b,
+                buffer_depth: srv.buffer_depth,
+                loss_policy: cli.loss_policy.unwrap_or(LossPolicy::ApplyPartial),
+                log_level: srv.log_level.clone(),
+                log_format: srv.log_format.clone(),
+                log_file: cli.log_file.clone(),
+            })
+        } else {
+            None
+        };
+
+        (srv, client_cfg)
+    };
+
     Ok(ResolvedConfig {
         matrix,
         pattern,
@@ -561,8 +1010,26 @@ fn resolve_config(cli: CliOverrides) -> Result<ResolvedConfig, String> {
         hardware,
         #[cfg(all(feature = "sim", feature = "rpi5-ws28xx"))]
         use_sim: cli.use_sim,
+        #[cfg(feature = "remote")]
+        serve: cli.serve,
+        #[cfg(feature = "remote")]
+        remote_client,
+        #[cfg(feature = "remote")]
+        remote_server,
         loaded_config,
     })
+}
+
+#[cfg(feature = "remote")]
+fn parse_host_port(s: &str, default_port: u16) -> Result<(String, u16), String> {
+    if let Some((host, port_str)) = s.rsplit_once(':') {
+        let port: u16 = port_str
+            .parse()
+            .map_err(|_| format!("invalid port '{port_str}' in --remote '{s}'"))?;
+        Ok((host.to_owned(), port))
+    } else {
+        Ok((s.to_owned(), default_port))
+    }
 }
 
 fn build_renderer(cfg: &ResolvedConfig) -> io::Result<(Box<dyn FrameRenderer>, u8)> {
@@ -630,6 +1097,34 @@ fn main() -> io::Result<()> {
         .validate(require_physical)
         .map_err(|msg| io::Error::new(io::ErrorKind::InvalidInput, msg))?;
 
+    #[cfg(feature = "remote")]
+    if cfg.serve {
+        if let Some(ref path) = cfg.loaded_config {
+            println!("Loaded config: {}", path.display());
+        }
+        let (renderer, _default_b) = build_renderer(&cfg)?;
+        return rpi5_quad_spi_leds::remote::server::run_remote_server(
+            cfg.matrix,
+            cfg.remote_server,
+            renderer,
+        );
+    }
+
+    #[cfg(feature = "remote")]
+    let is_remote_client = cfg.remote_client.is_some();
+    #[cfg(not(feature = "remote"))]
+    let is_remote_client = false;
+
+    #[cfg(feature = "remote")]
+    let (mut renderer, mut brightness) = if let Some(ref client_cfg) = cfg.remote_client {
+        let r = rpi5_quad_spi_leds::remote::client::RemoteClientRenderer::connect(
+            client_cfg.clone(),
+        )?;
+        (Box::new(r) as Box<dyn FrameRenderer>, client_cfg.brightness)
+    } else {
+        build_renderer(&cfg)?
+    };
+    #[cfg(not(feature = "remote"))]
     let (mut renderer, mut brightness) = build_renderer(&cfg)?;
     let mapper = MatrixMapper::from_config(&cfg.matrix);
     let mut sequencer = PatternSequencer::new(cfg.sequence, mapper);
@@ -642,6 +1137,7 @@ fn main() -> io::Result<()> {
     let frame_budget = Duration::from_micros(1_000_000 / cfg.matrix.target_fps);
     let run_start = Instant::now();
     let mut last_frame = run_start;
+    let mut next_tick = run_start;
     let mut frame_index: u32 = 0;
 
     println!(
@@ -667,7 +1163,9 @@ fn main() -> io::Result<()> {
             frame_index,
             elapsed: frame_start.duration_since(run_start),
             dt,
-            brightness,
+            // Remote controller applies negotiated `brightness` once on the server side;
+            // send full-range RGB24 frames from the client to avoid double-scaling.
+            brightness: if is_remote_client { 255 } else { brightness },
         };
 
         sequencer.fill(&mut fb, &ctx);
@@ -701,9 +1199,12 @@ fn main() -> io::Result<()> {
 
         frame_index = frame_index.wrapping_add(1);
 
-        let elapsed = frame_start.elapsed();
-        if elapsed < frame_budget {
-            thread::sleep(frame_budget - elapsed);
+        next_tick += frame_budget;
+        let now = Instant::now();
+        if next_tick > now {
+            thread::sleep(next_tick - now);
+        } else if now.duration_since(next_tick) > frame_budget.saturating_mul(2) {
+            next_tick = now;
         }
     }
 

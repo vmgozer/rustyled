@@ -5,7 +5,9 @@
 //! JSON or YAML later only requires changing this file.
 
 use crate::filler::PatternKind;
-use crate::framebuffer::{MatrixConfig, Origin, Rgb, ScanDirection, WiringOrder};
+use crate::framebuffer::{
+    MatrixConfig, Origin, Rgb, ScanDirection, StripDirection, StripSpec, WiringOrder,
+};
 use crate::sequencer::{PatternSequence, RepeatCount, SequenceStep, TransitionFill};
 use serde::Deserialize;
 use std::fmt;
@@ -84,6 +86,12 @@ pub struct AppConfig {
     pub hardware: HardwareFileConfig,
     #[serde(default)]
     pub sequence: Option<SequenceFileConfig>,
+    #[serde(default)]
+    pub server: ServerFileConfig,
+    #[serde(default)]
+    pub observability: ObservabilityFileConfig,
+    #[serde(default)]
+    pub client: ClientFileConfig,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -124,6 +132,79 @@ pub struct HardwareFileConfig {
     pub bit_1: Option<u8>,
     pub reset_bytes: Option<usize>,
     pub color_order: Option<String>,
+    #[serde(default)]
+    pub strips: Vec<StripFileConfig>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StripFileConfig {
+    pub output: String,
+    pub leds: usize,
+    pub direction: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServerFeaturesFileConfig {
+    pub prometheus_metrics: Option<bool>,
+    pub sse_telemetry: Option<bool>,
+    pub playback: Option<bool>,
+    pub raw_clips: Option<bool>,
+    pub maintenance_mode: Option<bool>,
+    pub self_test: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServerFileConfig {
+    pub controller_name: Option<String>,
+    pub http_bind: Option<String>,
+    pub control_security: Option<String>,
+    pub api_token: Option<String>,
+    pub ddp_bind: Option<String>,
+    pub ddp_security: Option<String>,
+    pub tls_cert: Option<String>,
+    pub tls_key: Option<String>,
+    pub client_ca: Option<String>,
+    pub start_in_maintenance: Option<bool>,
+    pub max_brightness: Option<u8>,
+    pub buffer_depth: Option<usize>,
+    pub loss_policy: Option<String>,
+    pub max_sse_clients: Option<usize>,
+    pub max_playlist_bytes: Option<usize>,
+    pub idle_timeout_secs: Option<f64>,
+    pub idle_action: Option<String>,
+    pub idle_hold_secs: Option<f64>,
+    pub lease_ttl_secs: Option<f64>,
+    pub stream_stall_timeout_secs: Option<f64>,
+    #[serde(default)]
+    pub features: ServerFeaturesFileConfig,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ObservabilityFileConfig {
+    pub prometheus_enabled: Option<bool>,
+    pub metrics_bind: Option<String>,
+    pub log_level: Option<String>,
+    pub log_format: Option<String>,
+    pub log_file: Option<String>,
+    pub otlp_enabled: Option<bool>,
+    pub otlp_endpoint: Option<String>,
+    pub otlp_interval_secs: Option<u64>,
+    pub service_name: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClientFileConfig {
+    pub control_security: Option<String>,
+    pub ddp_security: Option<String>,
+    pub tls_cert: Option<String>,
+    pub tls_key: Option<String>,
+    pub server_ca: Option<String>,
+    pub allow_insecure: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -218,6 +299,23 @@ impl AppConfig {
         }
         if let Some(v) = self.matrix.target_fps {
             matrix.target_fps = v;
+        }
+        if !self.hardware.strips.is_empty() {
+            let mut strips = Vec::with_capacity(self.hardware.strips.len());
+            for (i, s) in self.hardware.strips.iter().enumerate() {
+                let direction = match s.direction.as_deref() {
+                    Some(d) => StripDirection::parse(d)
+                        .map_err(|e| format!("hardware.strips[{i}]: {e}"))?,
+                    None => StripDirection::Direct,
+                };
+                strips.push(StripSpec {
+                    output: s.output.clone(),
+                    leds: s.leds,
+                    direction,
+                });
+            }
+            matrix.strips = strips;
+            matrix.num_channels = matrix.strips.len();
         }
         Ok(())
     }

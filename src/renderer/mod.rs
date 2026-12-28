@@ -31,6 +31,12 @@ pub struct RenderOutcome {
 pub trait FrameRenderer {
     fn name(&self) -> &str;
 
+    /// Returns `true` for physical hardware backends whose outputs must stay
+    /// completely idle/silent in `maintenance` and `idle` modes (e.g., no SPI DMA writes).
+    fn is_physical(&self) -> bool {
+        false
+    }
+
     /// Presents `fb` to the output device and returns any user/window events.
     fn render(
         &mut self,

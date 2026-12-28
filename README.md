@@ -76,6 +76,49 @@ make deploy   # builds rpi5 and rsyncs to $(RPI_HOST):$(RPI_DIR)/
 make run      # deploys and runs interactively over ssh -t
 ```
 
+### 5. Remote Controller Mode & Structured Logging (Phase 2, feature: `remote`)
+
+Generate local mutual-TLS (mTLS 1.3) certificates once into git-ignored `secrets/`:
+
+```bash
+./scripts/gen-certs.sh
+```
+
+Run the desktop simulator as a remote controller daemon and stream from a second terminal (with timestamped structured logs teed to `logs/`):
+
+```bash
+# Terminal 1 (server):
+make sim-server ARGS="--log-file logs/server.log --log-format json"
+
+# Terminal 2 (client):
+cargo run --features remote -- \
+  --remote 127.0.0.1:8443 \
+  --pattern rainbow \
+  --brightness 220 \
+  --log-file logs/client.log \
+  --log-format json
+```
+
+Cross-compile the static ARM64 remote daemon for Raspberry Pi 5 with `make rpi5-server` (starts in fail-safe `maintenance` mode with `max_brightness = 48`).
+
+| Flag (`--features remote`) | Default | Description |
+| --- | --- | --- |
+| `--serve` | off | Run as remote controller daemon (REST/mTLS + DDP UDP + `:9108/metrics`) |
+| `--remote <HOST[:PORT]>` | — | Stream rendered frames to a remote controller (default port `8443`) |
+| `--http-bind <ADDR:PORT>` | `0.0.0.0:8443` | Control plane bind address |
+| `--ddp-port <PORT>` | `4048` | DDP UDP port |
+| `--loss-policy <POLICY>` | `apply-partial` | `apply-partial` \| `drop-incomplete` |
+| `--pixel-format <FMT>` | `rgb24` | Wire pixel format (`rgb24`) |
+| `--max-brightness <0..=255>` | `48` hw / `255` sim | Controller safety cap |
+| `--control-security <MODE>` | `mtls` | `mtls` \| `plain` |
+| `--ddp-security <MODE>` | `aead` | `aead` \| `plain` |
+| `--allow-insecure` | off | Explicitly opt in to `plain` HTTP / DDP on the client |
+| `--log-file <PATH>` | *(stderr only)* | Tee timestamped logs to `PATH` (append mode; also `[observability].log_file` in `rustyled.toml`; ANSI disabled when writing to file) |
+| `--log-level <LEVEL>` | `info` | `error` \| `warn` \| `info` \| `debug` \| `trace` (overridden by `RUST_LOG` if set) |
+| `--log-format <FMT>` | `text` | `text` \| `json` |
+
+> **Note:** `logs/` and `secrets/` are git-ignored. See [`rustyled.example.toml`](rustyled.example.toml) for matching `[server]`, `[observability]`, and `[client]` TOML keys.
+
 ### Zed Editor Tasks
 
 [`.zed/tasks.json`](.zed/tasks.json) includes preconfigured tasks for checking, building (`musl` release/debug, `glibc`), deploying, and running on the Pi. Launch them in Zed with `Alt+Shift+T` (`task: spawn`).
@@ -125,7 +168,9 @@ make run      # deploys and runs interactively over ssh -t
 | `make check` | Run `cargo check` for `sim`, `rpi5-ws28xx`, `--all-features`, and RPi 5 (`musl`) |
 | `make build` | Build for detected `MODE` (`sim` on workstation, native `rpi5-ws28xx` on Pi 5) |
 | `make sim` / `make sim-release` | Run desktop LED matrix simulator (`ARGS="..."` passes CLI flags) |
+| `make sim-server` | Run desktop simulator as Phase 2 remote controller (`--features remote -- --serve`) |
 | `make rpi5` | Cross-compile static release binary for RPi 5 (`rpi5-ws28xx`, `cortex-a76`) |
+| `make rpi5-server` | Cross-compile static ARM64 remote daemon (`rpi5-ws28xx,remote`, `cortex-a76`) |
 | `make rpi5-debug` | Cross-compile static debug binary for RPi 5 |
 | `make rpi5-gnu` | Cross-compile dynamic glibc release binary (needs `gcc-aarch64-linux-gnu`) |
 | `make deploy` | Build `rpi5` and `rsync` to `$(RPI_HOST):$(RPI_DIR)/` |

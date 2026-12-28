@@ -5,6 +5,10 @@
 
 pub mod config;
 pub mod filler;
+pub mod frame_queue;
 pub mod framebuffer;
+pub mod protocol;
+#[cfg(feature = "remote")]
+pub mod remote;
 pub mod renderer;
 pub mod sequencer;

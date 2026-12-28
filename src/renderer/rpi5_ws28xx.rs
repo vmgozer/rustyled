@@ -136,20 +136,31 @@ impl Rpi5Ws28xxRenderer {
             .validate(true)
             .map_err(|msg| io::Error::new(io::ErrorKind::InvalidInput, msg))?;
 
-        if matrix.num_channels > hw.spi_devices.len() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!(
-                    "num_channels ({}) exceeds configured spi_devices ({})",
-                    matrix.num_channels,
-                    hw.spi_devices.len()
-                ),
-            ));
-        }
+        let channel_count = matrix.effective_num_channels();
+        let devices: Vec<&str> = if !matrix.strips.is_empty() {
+            matrix.strips.iter().map(|s| s.output.as_str()).collect()
+        } else {
+            if channel_count > hw.spi_devices.len() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!(
+                        "num_channels ({channel_count}) exceeds configured spi_devices ({})",
+                        hw.spi_devices.len()
+                    ),
+                ));
+            }
+            hw.spi_devices[..channel_count]
+                .iter()
+                .map(String::as_str)
+                .collect()
+        };
 
-        let channels = hw.spi_devices[..matrix.num_channels]
+        let channels = devices
             .iter()
-            .map(|dev| SpiChannel::new(dev, matrix.leds_per_channel, hw.spi_hz, hw.reset_bytes))
+            .enumerate()
+            .map(|(ch_idx, dev)| {
+                SpiChannel::new(dev, matrix.channel_leds(ch_idx), hw.spi_hz, hw.reset_bytes)
+            })
             .collect::<io::Result<Vec<_>>>()?;
 
         Ok(Self {
@@ -164,6 +175,10 @@ impl Rpi5Ws28xxRenderer {
 impl FrameRenderer for Rpi5Ws28xxRenderer {
     fn name(&self) -> &str {
         "rpi5-ws28xx"
+    }
+
+    fn is_physical(&self) -> bool {
+        true
     }
 
     fn render(

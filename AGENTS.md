@@ -45,7 +45,8 @@ Do not silently change these values when refactoring `src/renderer/rpi5_ws28xx.r
 - **Binary / crate name:** `rpi5-quad-spi-leds` (kept aligned across `Cargo.toml`, `Makefile`, and `.zed/tasks.json`).
 - **Deploy overrides:** Keep machine-specific `RPI_HOST` / `RPI_DIR` overrides in an untracked `Makefile.local`, not committed in `Makefile`.
 - **Config isolation:** Keep `serde` / `toml` confined to `src/config.rs` so core modules remain serializer-agnostic (swapping TOML for JSON/YAML only touches `src/config.rs`). Precedence is always `defaults → config file → CLI flags`.
-- **Do not commit:** `target/`, build outputs, or SSH keys/secrets.
+- **Do not commit:** `target/`, build outputs, `secrets/`, `logs/`, or SSH keys/secrets.
+- **Checkpoint commits:** End every checkpoint commit message with a `Resume entrypoint: <prompt>` trailer describing the exact next step so a future session can resume via `"resume from the last checkpoint"` (or a specific commit ID).
 
 ## Canonical Docs
 

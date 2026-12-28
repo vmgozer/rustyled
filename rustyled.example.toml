@@ -48,6 +48,58 @@ spi_devices = [
     "/dev/spidev5.0",    # GPIO 14 (Pin 8)
 ]
 
+# [[hardware.strips]]
+# output = "/dev/spidev0.0"
+# leds = 144
+# direction = "direct"   # "direct" | "reverse"
+#
+# Optional Phase 2 remote controller daemon configuration (`--serve`):
+#
+# [server]
+# controller_name = "rpi5-quad-spi"
+# http_bind = "0.0.0.0:8443"
+# control_security = "mtls"        # "mtls" (default) | "plain"
+# # api_token = "change-me"        # optional bearer token (useful with "plain")
+# ddp_bind = "0.0.0.0:4048"
+# ddp_security = "aead"            # "aead" (default) | "plain"
+# tls_cert = "secrets/server.crt"
+# tls_key = "secrets/server.key"
+# client_ca = "secrets/ca.crt"
+# start_in_maintenance = true      # true on rpi5-ws28xx, false on sim
+# max_brightness = 48              # hardware safety cap (48 on rpi5-ws28xx, 255 on sim)
+# buffer_depth = 3                 # ~60 ms jitter cushion @ 50 Hz
+# loss_policy = "apply-partial"    # "apply-partial" | "drop-incomplete"
+# max_sse_clients = 2
+# max_playlist_bytes = 536870912   # 512 MiB
+# idle_timeout_secs = 5.0
+# idle_action = "blank"            # "blank" | "hold-then-blank"
+# idle_hold_secs = 10.0
+# lease_ttl_secs = 30.0
+# stream_stall_timeout_secs = 30.0 # 0 disables stall teardown
+#
+# [server.features]
+# # prometheus_metrics = true
+# # sse_telemetry = true
+# # playback = true
+# # raw_clips = true
+# # maintenance_mode = true
+# # self_test = true
+#
+# [observability]
+# prometheus_enabled = true
+# metrics_bind = "127.0.0.1:9108"  # avoids node_exporter default :9100
+# log_level = "info"
+# log_format = "text"              # "text" | "json"
+# # log_file = "logs/server.log"   # optional append-mode log file (teed with stderr)
+#
+# [client]
+# control_security = "mtls"
+# ddp_security = "aead"
+# tls_cert = "secrets/client.crt"
+# tls_key = "secrets/client.key"
+# server_ca = "secrets/ca.crt"
+# allow_insecure = false
+#
 # Optional multi-step playlist (overrides [runtime].pattern when non-empty).
 # loop_mode accepts: integer >= 1 | "once" | "inf"
 # Uncomment to enable:
