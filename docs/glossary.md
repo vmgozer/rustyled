@@ -44,7 +44,7 @@ Project-specific acronyms, protocols, hardware concepts, and terminology used ac
 | **Grafana** | Grafana | Open-source dashboarding and alerting UI querying Prometheus/Loki/OTEL backends. ([grafana.com/docs/grafana](https://grafana.com/docs/grafana/latest/)) |
 | **Loki** | Grafana Loki | Log aggregation system paired with Grafana for retaining structured JSON daemon logs. ([grafana.com/docs/loki](https://grafana.com/docs/loki/latest/)) |
 | **OTEL / OTLP** | OpenTelemetry / OpenTelemetry Protocol | Vendor-neutral standard for exporting metrics, logs, and traces (opt-in OTLP/HTTP export in `rustyled`). ([opentelemetry.io/docs/specs/otlp](https://opentelemetry.io/docs/specs/otlp/)) |
-| **Prometheus** | Prometheus | Pull-based time-series metrics system scraping exposition text at `GET /metrics` (`127.0.0.1:9100`). ([prometheus.io/docs](https://prometheus.io/docs/introduction/overview/)) |
+| **Prometheus** | Prometheus | Pull-based time-series metrics system scraping exposition text at `GET /metrics` (`127.0.0.1:9108`, avoiding `node_exporter`'s default `:9100`). ([prometheus.io/docs](https://prometheus.io/docs/introduction/overview/)) |
 
 ## Hardware, Signal Integrity & Color
 

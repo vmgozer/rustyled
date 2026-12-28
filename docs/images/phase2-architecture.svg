@@ -37,7 +37,7 @@
   <text x="178" y="207" font-size="10.4" fill="#57606a" text-anchor="middle">Logical canvas (width × height)</text>
 
   <line x1="178" y1="222" x2="178" y2="246" stroke="#0969da" stroke-width="1.8" marker-end="url(#arr-blue)"/>
-  <text x="190" y="239" font-size="9.5" fill="#57606a">RGB24 / HSV24</text>
+  <text x="190" y="239" font-size="9.5" fill="#57606a">RGB24 (HSV on client)</text>
 
   <!-- RemoteClientRenderer -->
   <rect x="56" y="252" width="244" height="60" rx="7" fill="#ffffff" stroke="#0969da" stroke-width="1.6"/>
@@ -79,7 +79,7 @@
   <rect x="844" y="166" width="292" height="76" rx="7" fill="#f5f0ff" stroke="#8250df" stroke-width="1.5"/>
   <text x="990" y="191" font-size="12.2" font-weight="700" fill="#6639ba" text-anchor="middle">TelemetryHub + tracing</text>
   <text x="990" y="209" font-size="10" fill="#57606a" text-anchor="middle">Counters / gauges / histograms / logs</text>
-  <text x="990" y="226" font-size="9.8" fill="#6639ba" text-anchor="middle">SSE (max 2, no auth)  •  /metrics :9100</text>
+  <text x="990" y="226" font-size="9.8" fill="#6639ba" text-anchor="middle">SSE (max 2, no auth)  •  /metrics :9108</text>
 
   <!-- Middle Row: FrameSource outer group (y = 304..440) -->
   <rect x="492" y="304" width="382" height="136" rx="8" fill="#ffffff" fill-opacity="0.72" stroke="#8c959f" stroke-width="1.2" stroke-dasharray="4,3"/>
@@ -202,7 +202,7 @@
 
   <!-- TelemetryHub -> Observability Stack -->
   <line x1="1136" y1="204" x2="1258" y2="204" stroke="#8250df" stroke-width="2.1" marker-end="url(#arr-purple)"/>
-  <text x="1212" y="189" font-size="9.2" font-weight="600" fill="#6639ba" text-anchor="middle">:9100 /metrics</text>
+  <text x="1212" y="189" font-size="9.2" font-weight="600" fill="#6639ba" text-anchor="middle">:9108 /metrics</text>
   <text x="1212" y="220" font-size="8.8" fill="#57606a" text-anchor="middle">opt. OTLP</text>
 
   <!-- Output FrameRenderer -> LED Strips -->
