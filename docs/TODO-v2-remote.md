@@ -217,7 +217,7 @@ Applies strictly to **live UDP streaming** (autonomous playlists are uploaded ov
 | **Session & streaming** | | |
 | `POST` | `/api/v1/session` | Acquire exclusive writer lease (`{ client_name }`). Returns **`409 Conflict`** (with active `session_id` / `client_name`) if a session already exists — no implicit takeover. On success, returns `{ session_id, expires_in_secs, ddp_security, session_key_b64, nonce_prefix_b64 }`. |
 | `DELETE` | `/api/v1/session` | Release **your own** active lease and revoke its UDP key (`X-Session-Id` must match active session; `403`/`409` on mismatch, `404` if none). |
-| `PUT` | `/api/v1/config` | Negotiate session params only (`X-Session-Id` required): `target_fps`, `brightness`, `buffer_depth`, `loss_policy`, `pixel_format` (`rgb24` \| `hsv24`), `idle_timeout_secs`, `idle_action` (`"blank"` \| `"hold-then-blank"`), `idle_hold_secs` (physical mapping & hardware timing are **read-only controller invariants**). Returns `200` with active config or `422` with structured validation errors. |
+| `PUT` | `/api/v1/config` | Negotiate session params only (`X-Session-Id` required): `target_fps`, `brightness`, `buffer_depth` (`>= 1`; low-latency wired sessions may request `1` or `2`), `loss_policy`, `pixel_format` (`rgb24` \| `hsv24`), `idle_timeout_secs`, `idle_action` (`"blank"` \| `"hold-then-blank"`), `idle_hold_secs` (physical mapping & hardware timing are **read-only controller invariants**). Returns `200` with active config or `422` with structured validation errors. |
 | `POST` | `/api/v1/playlists` | Upload procedural step playlist (JSON, same schema as `[[sequence.steps]]`) or pre-rendered frame clip (`RGB24`/`HSV24`). Returns `201` with ID + remaining budget, or `413` if exceeding `max_playlist_bytes`. |
 | `DELETE` | `/api/v1/playlists/:id` | Delete a stored playlist/clip and reclaim memory. |
 | `POST` | `/api/v1/playback/start` | Start autonomous playback (`{ playlist_id, order: "sequential" \| "shuffle", loop_mode: "once" \| N \| "inf", brightness }`); client may disconnect after ACK. Returns **`423 Locked`** while in `maintenance` mode. |
@@ -320,7 +320,7 @@ The Phase 2 protocol and modular split are deliberately parameterized so future 
 - `src/remote/api.rs` — `axum` + `rustls` mTLS REST/SSE/metrics router (`serde_json` + `utoipa` `ApiDoc` isolated here; declarative route-to-feature `501 Not Implemented` middleware guard; optional `utoipa-swagger-ui` mount at `/docs` under `swagger-ui` feature).
 - `src/remote/playlist.rs` — `PlaylistStore` trait + initial `InMemoryPlaylistStore` (procedural playlists + raw `RGB24`/`HSV24` frame clips, `max_playlist_bytes` accounting, `sequential` / `shuffle` playback selector).
 - `src/remote/server.rs` — `RemoteServer` orchestrating DDP receiver, HTTPS/mTLS task, render loop, watchdog, self-test, autonomous `playback`, and graceful `Ctrl+C` blanking.
-- `src/remote/client.rs` — `RemoteClientRenderer` implementing existing `FrameRenderer` trait (mTLS negotiation, DDP/AEAD TX, background SSE telemetry listener).
+- `src/remote/client.rs` — `RemoteClientRenderer` implementing existing `FrameRenderer` trait (mTLS negotiation, flat 2D-agnostic `N`-pixel DDP/AEAD TX decoupled from `PatternKind`, background SSE telemetry listener).
 - `scripts/gen-certs.sh` — one-command helper (via `openssl`) creating CA + server cert (SANs for `127.0.0.1`, `localhost`, `rpi5-1`) + client cert under untracked `certs/`.
 
 ### Modified Files
@@ -347,6 +347,7 @@ The Phase 2 protocol and modular split are deliberately parameterized so future 
    - **Parameterized self-test & pattern discovery:** advertise per-pattern parameter schemas in `GET /api/v1/capabilities` so clients can discover and pass validated `params` to `POST /api/v1/admin/self-test` (and procedural playlists) without hard-coding options.
    - Pixel interpolation for missed sequences.
    - Optional gRPC (`tonic`) facade or binary WebSocket `/stream` over mTLS TCP.
+   - **External client integration guardrails:** keep the public REST/DDP contract and `RemoteClientRenderer` / `FrameFiller` / `FrameRenderer` traits 2D-agnostic (flat contiguous `0..N` pixel buffer, single mapping owner on controller unless 1:1 passthrough is configured, negotiable `buffer_depth >= 1`) so out-of-tree clients can layer custom synthesis on top of open-source `rustyled` without forking core.
    - Promote [`docs/TODO-simulator.md`](TODO-simulator.md) into permanent `docs/` architecture documentation.
 
 ---
